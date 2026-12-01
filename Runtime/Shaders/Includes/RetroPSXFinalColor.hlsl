@@ -65,9 +65,13 @@ float RetroPSX_DitherThreshold(int mode, int2 pixel)
 // artistic stages (they used to be stretched over the whole image and filtered).
 float RetroPSX_FinalImageDither(int mode, int2 pixel)
 {
+    // A single exit: the DX12 compiler reports an early return here as a possibly uninitialized result.
+    float amount;
     if (mode <= 3)
-        return RetroPSX_DitherValue(mode, pixel);
-    return (RetroPSX_DitherThreshold(mode, pixel) - 0.5) / 31.0;
+        amount = RetroPSX_DitherValue(mode, pixel);
+    else
+        amount = (RetroPSX_DitherThreshold(mode, pixel) - 0.5) / 31.0;
+    return amount;
 }
 
 half3 RetroPSX_ApplyFinalImagePrecision(half3 color, int2 pixel)

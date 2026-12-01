@@ -30,11 +30,8 @@ Shader "Hidden/RetroPSX/CRT"
                 return frac((p3.x + p3.y) * p3.z);
             }
 
-            half4 SampleDisplay(float2 uv)
+            half4 SamplePremultiplied(float2 uv)
             {
-                if (_RetroPreserveAlpha <= 0.5)
-                    return SAMPLE_TEXTURE2D(_BlitTexture, sampler_LinearClamp, uv);
-
                 float2 texel = _BlitTexture_TexelSize.xy;
                 float2 pixel = uv * _BlitTexture_TexelSize.zw - 0.5;
                 float2 basePixel = floor(pixel);
@@ -68,6 +65,17 @@ Shader "Hidden/RetroPSX/CRT"
 
                 half3 color = alpha > 0.0001 ? premultiplied / alpha : half3(0.0, 0.0, 0.0);
                 return half4(color, alpha);
+            }
+
+            half4 SampleDisplay(float2 uv)
+            {
+                // A single exit: the DX12 compiler reports an early return here as a possibly uninitialized result.
+                half4 result;
+                if (_RetroPreserveAlpha <= 0.5)
+                    result = SAMPLE_TEXTURE2D(_BlitTexture, sampler_LinearClamp, uv);
+                else
+                    result = SamplePremultiplied(uv);
+                return result;
             }
 
             half3 SampleCoveredColor(float2 uv, half4 centerSample)
