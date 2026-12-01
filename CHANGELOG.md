@@ -1,3 +1,10 @@
+## [2.0.2](https://github.com/Natteens/retropsx-urp/compare/v2.0.1...v2.0.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **shaders:** use a single exit where DX12 reports uninitialized results ([26d7e56](https://github.com/Natteens/retropsx-urp/commit/26d7e5651f155fd44c4ce7bfb3fa6bbc7f952dd5))
+
 ## [2.0.1](https://github.com/Natteens/retropsx-urp/compare/v2.0.0...v2.0.1) (2026-11-25)
 
 
