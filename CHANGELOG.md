@@ -1,3 +1,10 @@
+## [2.0.3](https://github.com/Natteens/retropsx-urp/compare/v2.0.2...v2.0.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **shaders:** rebuild RetroPSX/Lit on URP 17.7 and drop redefined shadow globals ([15c66f7](https://github.com/Natteens/retropsx-urp/commit/15c66f7821bf5ad0ae3f977047c9f55d90ea7d20))
+
 ## [2.0.2](https://github.com/Natteens/retropsx-urp/compare/v2.0.1...v2.0.2) (2026-12-01)
 
 
