@@ -4,41 +4,22 @@
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Shadow/ShadowSamplingTent.hlsl"
 
-#define RETROPSX_MAX_SHADOW_CASCADES 4
 #define RETROPSX_BEYOND_SHADOW_FAR(shadowCoord) shadowCoord.z <= 0.0 || shadowCoord.z >= 1.0
 
 TEXTURE2D_SHADOW(_MainLightShadowmapTexture);
 TEXTURE2D_SHADOW(_AdditionalLightsShadowmapTexture);
 SAMPLER_CMP(sampler_LinearClampCompare);
 
-#ifndef LIGHT_SHADOWS_NO_CBUFFER
-CBUFFER_START(LightShadows)
-#endif
-float4x4 _MainLightWorldToShadow[RETROPSX_MAX_SHADOW_CASCADES + 1];
-float4 _CascadeShadowSplitSpheres0;
-float4 _CascadeShadowSplitSpheres1;
-float4 _CascadeShadowSplitSpheres2;
-float4 _CascadeShadowSplitSpheres3;
-float4 _CascadeShadowSplitSphereRadii;
-float4 _MainLightShadowOffset0;
-float4 _MainLightShadowOffset1;
 float4 _MainLightShadowParams;
-float4 _MainLightShadowmapSize;
-float4 _AdditionalShadowOffset0;
-float4 _AdditionalShadowOffset1;
 float4 _AdditionalShadowFadeParams;
-float4 _AdditionalShadowmapSize;
-#if defined(_ADDITIONAL_LIGHT_SHADOWS) && !USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-float4 _AdditionalShadowParams[MAX_VISIBLE_LIGHTS];
-float4x4 _AdditionalLightsWorldToShadow[MAX_VISIBLE_LIGHTS];
+
+#ifndef LIGHT_SHADOWS_NO_CBUFFER
+CBUFFER_START(AdditionalLightShadows)
 #endif
+float4x4 _AdditionalLightsWorldToShadow[MAX_VISIBLE_LIGHTS];
+float4 _AdditionalShadowParams[MAX_VISIBLE_LIGHTS];
 #ifndef LIGHT_SHADOWS_NO_CBUFFER
 CBUFFER_END
-#endif
-
-#if defined(_ADDITIONAL_LIGHT_SHADOWS) && USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-StructuredBuffer<float4> _AdditionalShadowParams_SSBO;
-StructuredBuffer<float4x4> _AdditionalLightsWorldToShadow_SSBO;
 #endif
 
 struct RetroPSXShadowSamplingData
@@ -69,11 +50,7 @@ RetroPSXShadowSamplingData GetRetroPSXAdditionalLightShadowSamplingData()
 half4 GetRetroPSXAdditionalLightShadowParams(int lightIndex)
 {
 #if defined(_ADDITIONAL_LIGHT_SHADOWS)
-    #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-        return half4(_AdditionalShadowParams_SSBO[lightIndex]);
-    #else
-        return half4(_AdditionalShadowParams[lightIndex]);
-    #endif
+    return half4(_AdditionalShadowParams[lightIndex]);
 #else
     return half4(0.0, 0.0, 0.0, -1.0);
 #endif
@@ -178,11 +155,7 @@ half SampleRetroPSXAdditionalLightShadow(float3 positionWS, half3 lightDirection
     if (shadowSliceIndex >= MAX_VISIBLE_LIGHTS)
         return 0.0;
 
-    #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-        float4 shadowCoord = mul(_AdditionalLightsWorldToShadow_SSBO[shadowSliceIndex], float4(positionWS, 1.0));
-    #else
-        float4 shadowCoord = mul(_AdditionalLightsWorldToShadow[shadowSliceIndex], float4(positionWS, 1.0));
-    #endif
+    float4 shadowCoord = mul(_AdditionalLightsWorldToShadow[shadowSliceIndex], float4(positionWS, 1.0));
     float safeW = shadowCoord.w >= 0.0 ? max(shadowCoord.w, 1e-5) : min(shadowCoord.w, -1e-5);
     shadowCoord.xyz /= safeW;
     return SampleRetroPSXShadowmap(
