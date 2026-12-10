@@ -1,3 +1,11 @@
+## [2.0.4](https://github.com/Natteens/retropsx-urp/compare/v2.0.3...v2.0.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **fog:** skip background depth in the whole-frame fog ([433988f](https://github.com/Natteens/retropsx-urp/commit/433988f1b80e6746088ee5887fed4850b3211172))
+* **volumetrics:** stack-aware camera policy, ambient in shadow and Unity 6.7 statics ([f4a18e6](https://github.com/Natteens/retropsx-urp/commit/f4a18e6b14c2cd9fb399446abe1968dbbcf1199a))
+
 ## [2.0.3](https://github.com/Natteens/retropsx-urp/compare/v2.0.2...v2.0.3) (2026-12-09)
 
 
