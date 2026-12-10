@@ -65,15 +65,17 @@ namespace RetroPSX.Rendering
                     profile.SceneViewPreview,
                     overlay,
                     renderingData.cameraData.targetTexture != null,
-                    renderingData.cameraData.isAlphaOutputEnabled)
+                    renderingData.cameraData.isAlphaOutputEnabled,
+                    renderingData.cameraData.resolveFinalTarget)
                 : default;
+            bool volumetrics = profileReady && profile.Volumetrics.Enabled && !overlay;
             setupPass.SetProfile(policy.WorldEffects ? profile : null, policy.FullPipeline);
             renderer.EnqueuePass(setupPass);
 
-            bool needsImagePass = policy.FullPipeline || (policy.WorldEffects && profile.Volumetrics.Enabled);
+            bool needsImagePass = policy.FullPipeline || (policy.WorldEffects && volumetrics);
             if (needsImagePass && postPass != null && postPass.HasRequiredMaterials)
             {
-                postPass.SetProfile(profile, policy.FullPipeline, policy.PreserveAlpha);
+                postPass.SetProfile(profile, policy.FullPipeline, policy.PreserveAlpha, volumetrics);
                 postPass.ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth);
                 renderer.EnqueuePass(postPass);
             }

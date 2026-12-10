@@ -24,6 +24,8 @@ namespace RetroPSX
         [SerializeField, Range(0f, 4f)] private float scattering = 1f;
         [SerializeField, Range(-0.8f, 0.8f)] private float anisotropy = 0.15f;
         [SerializeField] private Color ambient = new(0.08f, 0.09f, 0.12f, 1f);
+        [SerializeField, Range(0f, 1f), Tooltip("Share of the ambient scattering kept where the main light is blocked. Lower keeps closed rooms dark.")]
+        private float ambientInShadow = 1f;
         [SerializeField, Min(0f), Tooltip("Distance over which the atmosphere fades in from the camera. Sun shafts are not faded.")]
         private float nearFade;
         [Header("Directional Light")]
@@ -60,6 +62,7 @@ namespace RetroPSX
         public float Scattering => scattering;
         public float Anisotropy => anisotropy;
         public Color Ambient => ambient;
+        public float AmbientInShadow => ambientInShadow;
         public float DirectionalContribution => directionalContribution;
         internal bool Pixelated => pixelated;
         internal bool StylizedDirectional => stylizedDirectional;
@@ -102,6 +105,7 @@ namespace RetroPSX
             maximumLocalLights = Mathf.Clamp(maximumLocalLights, 1, 4);
             sunShafts = Mathf.Clamp01(sunShafts);
             nearFade = Mathf.Max(0f, nearFade);
+            ambientInShadow = Mathf.Clamp01(ambientInShadow);
         }
     }
 }

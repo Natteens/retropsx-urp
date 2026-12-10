@@ -106,6 +106,9 @@ namespace RetroPSX
         }
     }
 
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class RetroVolumetricLightRegistry
     {
         private static readonly List<RetroVolumetricLight> Lights = new(16);

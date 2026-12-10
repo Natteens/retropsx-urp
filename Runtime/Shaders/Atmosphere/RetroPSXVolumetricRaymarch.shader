@@ -336,6 +336,9 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     float nearDepth = UNITY_NEAR_CLIP_VALUE;
                     bool opaque = rawDepth < 1.0;
                 #endif
+                // Sky and empty space below the map have no surface to scatter in front of.
+                if (!opaque)
+                    return half4(0.0, 0.0, 0.0, 1.0);
                 float3 endWS = ComputeWorldSpacePosition(uv, deviceDepth, UNITY_MATRIX_I_VP);
                 float3 nearWS = ComputeWorldSpacePosition(uv, nearDepth, UNITY_MATRIX_I_VP);
                 float3 rayOrigin = unity_OrthoParams.w > 0.5 ? nearWS : _WorldSpaceCameraPos;
@@ -357,7 +360,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 float atmosphereIntegral = 0.0;
                 // The global direction points toward the light; positive anisotropy peaks looking into it.
                 float phase = PhaseHG(dot(rayDirection, SafeNormalize(_RetroPSXMainLightDirection.xyz)), _RetroVolumeParams1.z);
-                // Sun shafts offset samples with an ordered pattern, turning step aliasing into stable dither.
+                // Samples are offset across one full step with an ordered pattern, turning step aliasing into stable dither.
                 float3 positionWS = rayOrigin + rayDirection * (stepLength * (0.5 + jitter + dither * _RetroSunShaftParams.z));
                 float transmittance = 1.0;
                 float3 scattering = 0.0;
@@ -385,6 +388,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     if (_RetroVolumeParams1.w > 1e-4 || shaftDensity > 0.0)
                     {
                         float mainShadow = SampleRetroPSXMainLightVolumeShadow(positionWS, _RetroDirectionalVolumeStyle.w);
+                        incoming *= lerp(_RetroVolumeAmbient.a, 1.0, mainShadow);
                         if (shaftDensity > 0.0)
                         {
                             // Sunlit air has its own medium, attenuated by the atmosphere in front. Each lit

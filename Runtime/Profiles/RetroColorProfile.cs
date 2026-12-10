@@ -3,6 +3,9 @@ using UnityEngine;
 
 namespace RetroPSX
 {
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Color", fileName = "RetroColorProfile")]
     public sealed class RetroColorProfile : ScriptableObject
     {

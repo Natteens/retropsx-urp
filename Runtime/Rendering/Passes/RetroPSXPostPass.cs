@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
 
 namespace RetroPSX.Rendering
@@ -31,6 +32,7 @@ namespace RetroPSX.Rendering
         private RetroPSXPipelineProfile profile;
         private bool fullPipeline;
         private bool preserveAlpha;
+        private bool volumetrics;
 
         internal RetroPSXPostPass(Material resolve, Material presentation, Material volumetric, Material volumetricComposite, Material crt)
         {
@@ -43,11 +45,12 @@ namespace RetroPSX.Rendering
         }
 
         internal bool HasRequiredMaterials => resolveMaterial != null && presentationMaterial != null;
-        internal void SetProfile(RetroPSXPipelineProfile value, bool useFullPipeline, bool preserveOutputAlpha)
+        internal void SetProfile(RetroPSXPipelineProfile value, bool useFullPipeline, bool preserveOutputAlpha, bool useVolumetrics)
         {
             profile = value;
             fullPipeline = useFullPipeline;
             preserveAlpha = preserveOutputAlpha;
+            volumetrics = useVolumetrics;
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -77,13 +80,19 @@ namespace RetroPSX.Rendering
             lowDesc.filterMode = FilterMode.Point;
             lowDesc.clearBuffer = false;
             TextureHandle depth = resources.cameraDepthTexture.IsValid() ? resources.cameraDepthTexture : resources.activeDepthTexture;
-            bool useVolumetrics = profile.Volumetrics.Enabled && depth.IsValid() && volumetricMaterial != null && volumetricCompositeMaterial != null;
+            bool useVolumetrics = volumetrics && depth.IsValid() && volumetricMaterial != null && volumetricCompositeMaterial != null;
 
             if (!fullPipeline)
             {
-                if (useVolumetrics)
-                    resources.cameraColor = AddVolumetrics(renderGraph, cameraData, lightData, raster, lowDesc, source, depth,
-                        resources.mainShadowsTexture, resources.additionalShadowsTexture, shadowCascades, false, preserveAlpha);
+                if (!useVolumetrics)
+                    return;
+                TextureHandle scattered = AddVolumetrics(renderGraph, cameraData, lightData, raster, lowDesc, source, depth,
+                    resources.mainShadowsTexture, resources.additionalShadowsTexture, shadowCascades, false, preserveAlpha);
+                if (cameraData.resolveFinalTarget)
+                    resources.cameraColor = scattered;
+                else
+                    renderGraph.AddBlitPass(scattered, source, Vector2.one, Vector2.zero, filterMode: RenderGraphUtils.BlitFilterMode.ClampNearest,
+                        passName: "RetroPSX / Volumetric Stack Copy");
                 return;
             }
 
@@ -241,7 +250,9 @@ namespace RetroPSX.Rendering
             volumetricMaterial.SetColor(RetroPSXShaderIDs.DirectionalVolumeTint, volume.DirectionalTint);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams3, new Vector4(
                 volume.GeometryDepthBias, volume.DepthEdgeSharpness, profile.Debug.VolumetricLightIndex, 0f));
-            volumetricMaterial.SetColor(RetroPSXShaderIDs.VolumeAmbient, volume.Ambient.linear);
+            Color ambient = volume.Ambient.linear;
+            ambient.a = volume.AmbientInShadow;
+            volumetricMaterial.SetColor(RetroPSXShaderIDs.VolumeAmbient, ambient);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.SunShaftParams, new Vector4(
                 directionalSun ? volume.SunShafts : 0f, volume.NearFade, directionalSun && volume.SunShafts > 0f ? volume.DirectionalDither : 0f, 0f));
 

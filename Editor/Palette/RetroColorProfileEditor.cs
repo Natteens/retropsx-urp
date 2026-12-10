@@ -4,6 +4,9 @@ using UnityEngine;
 
 namespace RetroPSX.Editor
 {
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [CustomEditor(typeof(RetroColorProfile)), CanEditMultipleObjects]
     public sealed class RetroColorProfileEditor : UnityEditor.Editor
     {

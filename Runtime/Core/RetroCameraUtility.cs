@@ -50,6 +50,21 @@ namespace RetroPSX
             return default;
         }
 
+        public static RetroCameraPolicy ResolvePolicy(
+            CameraType cameraType,
+            bool gameCamerasEnabled,
+            RetroSceneViewMode sceneViewMode,
+            bool isOverlay,
+            bool hasTargetTexture,
+            bool isAlphaOutputEnabled,
+            bool isLastInStack)
+        {
+            RetroCameraPolicy policy = ResolvePolicy(cameraType, gameCamerasEnabled, sceneViewMode, false, hasTargetTexture, isAlphaOutputEnabled);
+            if (isOverlay)
+                return isLastInStack ? policy : default;
+            return isLastInStack ? policy : new RetroCameraPolicy(policy.WorldEffects, false, policy.PreserveAlpha);
+        }
+
         public static bool SupportsNativeWorldSpaceUI(CameraType cameraType, bool isOverlay)
         {
             if (isOverlay)

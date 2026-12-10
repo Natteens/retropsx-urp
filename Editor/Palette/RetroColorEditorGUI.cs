@@ -5,6 +5,9 @@ using UnityEngine;
 namespace RetroPSX.Editor
 {
     // Lucide icons (ISC, see Editor/Icons/LICENSE.txt) drawn at 16 px and tinted for the current skin.
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class RetroColorEditorGUI
     {
         private const string IconFolder = "Packages/com.natteens.retropsxurp/Editor/Icons/";

@@ -2,6 +2,9 @@ using UnityEngine;
 
 namespace RetroPSX.Rendering
 {
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal sealed class RetroPSXShaderResources : ScriptableObject
     {
         internal const string ResourcePath = "RetroPSX/RetroPSXShaderResources";

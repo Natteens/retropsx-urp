@@ -10,6 +10,9 @@ namespace RetroPSX.Editor
     /// URP's LitShader class is internal, so this mirrors it with the public LitGUI helpers.
     /// </summary>
     // shortcut: URP's Detail Inputs foldout is internal and is not shown, upgrade if detail maps are needed.
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public sealed class RetroPSXLitShaderGUI : BaseShaderGUI
     {
         private static readonly GUIContent RetroHeader = new("RetroPSX", "PS1 vertex jitter and color grading. Every option is optional.");

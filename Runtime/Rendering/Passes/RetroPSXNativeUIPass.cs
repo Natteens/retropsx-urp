@@ -8,6 +8,9 @@ using UnityEngine.Rendering.Universal;
 namespace RetroPSX.Rendering
 {
     /// <summary>Redraws the reserved native UI layer after RetroPSX presentation while retaining the camera depth buffer.</summary>
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal sealed class RetroPSXNativeUIPass : ScriptableRenderPass
     {
         private static readonly List<ShaderTagId> ShaderTags = new()
