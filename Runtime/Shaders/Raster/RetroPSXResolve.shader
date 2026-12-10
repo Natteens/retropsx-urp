@@ -30,7 +30,13 @@ Shader "Hidden/RetroPSX/Resolve"
                 {
                     float rawDepth = SampleSceneDepth(uv);
                     float3 positionWS = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
-                    fogFactor = RetroPSXFogFactor(positionWS);
+                    #if UNITY_REVERSED_Z
+                    bool background = rawDepth <= 1e-6;
+                    #else
+                    bool background = rawDepth >= 1.0 - 1e-6;
+                    #endif
+                    // Sky texels and the unwritten-depth texels behind particles carry no distance to fog.
+                    fogFactor = background ? 0.0 : RetroPSXFogFactor(positionWS);
                     if (_RetroFinalColorParams.w > 0.5)
                         color = RetroPSXApplyFog(color, fogFactor);
                 }
