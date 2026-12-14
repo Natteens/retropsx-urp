@@ -1,3 +1,10 @@
+## [2.1.1](https://github.com/Natteens/retropsx-urp/compare/v2.1.0...v2.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **atmosphere:** stable fog, fogged decals, organic local fog and filled light cones ([880dcaf](https://github.com/Natteens/retropsx-urp/commit/880dcaf7b403e009252c4220426c4551acf95e9a))
+
 # [2.1.0](https://github.com/Natteens/retropsx-urp/compare/v2.0.4...v2.1.0) (2026-12-14)
 
 
