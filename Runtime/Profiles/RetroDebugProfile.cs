@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Debug", fileName = "RetroDebugProfile")]
+    [Icon(RetroPSXIcons.Debug)]
     public sealed class RetroDebugProfile : ScriptableObject
     {
         [SerializeField] private RetroDebugMode mode;

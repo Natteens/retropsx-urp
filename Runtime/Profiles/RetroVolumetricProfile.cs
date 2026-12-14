@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Volumetrics", fileName = "RetroVolumetricProfile")]
+    [Icon(RetroPSXIcons.Volumetrics)]
     public sealed class RetroVolumetricProfile : ScriptableObject
     {
         public const int LocalLightCapacity = 32;

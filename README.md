@@ -33,9 +33,23 @@ You can also embed the package or use a local package reference while developing
 
 ## Setup
 
+Open **Window > Retro PSX Editor**. The **Setup** view checks the project and fixes each problem in one click: it creates or nests the pipeline profile, adds `RetroPSXRendererFeature` to the default Universal Renderer or points it at the selected profile, creates the `Atmosphere` layer and includes it in the volumetric light layers, and turns off Unity fog when RetroPSX fog would apply on top of it.
+
+To set it up by hand:
+
 1. Add `RetroPSXRendererFeature` to the Universal Renderer used by the camera.
 2. Choose **Assets > Create > RetroPSX > Complete Pipeline Profile** and assign the new root profile to the feature.
-3. Adjust the linked raster, geometry, color, lighting, fog, volumetric, display, UI, and debug profiles.
+3. Adjust the raster, geometry, color, lighting, fog, volumetric, display, texture, UI, and debug sub-profiles.
+
+### Retro PSX Editor
+
+- **Setup:** the project checklist above.
+- **Effects:** the switches used most (pipeline, Scene View preview, fog mode, 3D fog, volumetrics, dither, palette, vertex precision, affine textures, CRT) and a count of the Local Fog Volumes in the open scenes.
+- **Profiles:** every sub-profile, edited in place with its own Inspector.
+- **Palettes:** every palette in the project with a swatch strip; **Use** maps the final image to it.
+- **Create:** a Volumetric Light, Local Fog Volume, or Fog Obstacle at the Scene View pivot, on the `Atmosphere` layer where it applies. Undo removes it.
+
+Edits made in the window or in any Inspector repaint the Scene and Game views at once, without moving the mouse, and restart the fog simulation so the change is visible immediately. **Animate Scene View** keeps the Scene View drawing every frame so fog and lights move while you edit.
 
 Normal URP materials continue to render normally. Low-resolution presentation, final-image color processing, volumetrics, display effects, and frame-resource debug views do not require a RetroPSX shader.
 
@@ -47,9 +61,11 @@ Base game cameras targeting a RenderTexture run the same pipeline as screen came
 
 ## Profiles
 
-The root pipeline profile links separate assets for raster, geometry, color, lighting, fog, volumetrics, display, and debug settings. Profiles own configuration only; per-camera textures are transient RenderGraph resources.
+The root pipeline profile holds its raster, geometry, color, lighting, fog, volumetrics, display, texture, UI, and debug sub-profiles as sub-assets of a single file, so one asset moves, duplicates, and versions as a unit. Profiles own configuration only; per-camera textures are transient RenderGraph resources.
 
-The profile command creates linked assets with neutral defaults. The package does not ship artistic preset assets.
+The profile command creates one asset with neutral defaults. The package does not ship artistic preset assets.
+
+Profiles made by older versions link separate files. The pipeline Inspector and the **Setup** view offer **Nest Sub-Profiles…**: it copies every linked sub-profile into the pipeline asset with its values and relinks it, then offers to move the old files to the trash. Files that another pipeline profile still uses are kept.
 
 ### Artistic color
 
@@ -100,8 +116,8 @@ For Native world-space UI, choose a free project layer in `RetroUIProfile`, excl
 `RetroPSXAtmospherePass` runs in HDR at `BeforeRenderingPostProcessing`, after opaques, transparents and transparent-queue decals, and before the canonical resolve, so decals receive fog and quantization and dithering happen once on the final composed frame. Ray offsets are static (no temporal cycling), so the atmosphere never flickers without TAA:
 
 - **3D Fog Simulation (`RetroFogSimulation` + `RetroPSXFog3D.compute`):** `64×32×64` ping-pong 3D volume with wind advection, turbulence, height falloff, 3D noise, and dynamic `RetroFogObstacle` interaction (spheres or oriented boxes that block global fog and/or light, plus motion wake/swirl).
-- **Local Fog Volumes (`RetroLocalFogVolume`):** positionable 3D fog boxes marched over their exact ray/box intersection with domain-warped animated FBM billows, eroded soft box edges, a `Surface Fade` at floors and walls, and lighting from the sun, ambient and local volumetric lights. Collected, frustum-culled, and sorted via Burst-compiled C# Jobs with `0 B` GC per frame.
-- **Unified `RetroVolumetricLight`:** single component supporting `Raymarch`, `MeshCone`, and `Hybrid` modes, automatically reading `Color`, `Intensity`, `Range`, and `SpotAngle` from the attached `Light`. Mesh Cone beams are filled analytic volumes clipped by scene depth (core, edge, depth, camera and view-angle fades, dust, flicker, blink), and every collected light also lights the fog.
+- **Local Fog Volumes (`RetroLocalFogVolume`):** positionable 3D fog boxes marched over their exact ray/box intersection, with rounded soft edges, a `Surface Fade` at floors and walls, and lighting from the sun, ambient and local volumetric lights. Each visible volume owns a slot in a compute-simulated density atlas: the fog drifts with its `Wind`, swirls with `Turbulence`, is pushed aside by moving `RetroFogObstacle`s (`Obstacle Reaction`) and settles back at its `Recovery` rate. Slots persist across frames, so the motion is continuous and never flickers. Seen through the global fog, a volume is fogged like any other surface instead of turning dark at a distance. Collected, frustum-culled, and sorted via Burst-compiled C# Jobs with `0 B` GC per frame.
+- **Unified `RetroVolumetricLight`:** single component supporting `Raymarch`, `MeshCone`, and `Hybrid` modes, automatically reading `Color`, `Intensity`, `Range`, and `SpotAngle` from the attached `Light`. A `Color Gradient` colors and fades the beam from source to tip (by default a warm core fading to a cool, transparent end) in every mode. **Mesh Cone** is the classic PS1/PS2 beam: a defined faceted cone with smooth edges, clipped by scene depth (core, edge, depth, camera and view-angle fades, dust, flicker, blink). **Raymarch** is a soft, shadowed shaft scattered through the fog. **Hybrid** puts a narrow Mesh Cone core (`Hybrid Core Width`) inside a raymarched halo. Every collected light also lights the fog.
 - **God Rays & Local Light Culling:** Burst-compiled `RetroLightCullJob` performs frustum culling, layer filtering (`LightLayers`), and relevance sorting into structured `GraphicsBuffer`s with `0 B` GC per frame.
 
 This is a modern extension rather than an original PlayStation GPU feature.

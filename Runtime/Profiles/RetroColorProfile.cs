@@ -7,6 +7,7 @@ namespace RetroPSX
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Color", fileName = "RetroColorProfile")]
+    [Icon(RetroPSXIcons.Color)]
     public sealed class RetroColorProfile : ScriptableObject
     {
         public const int MinPosterizeLevels = 2;

@@ -68,6 +68,11 @@ namespace RetroPSX.Rendering
         internal static readonly int FogNoise = Shader.PropertyToID("_RetroFogNoise");
         internal static readonly int FogShape = Shader.PropertyToID("_RetroFogShape");
         internal static readonly int FogReaction = Shader.PropertyToID("_RetroFogReaction");
+        internal static readonly int LocalFogPrevious = Shader.PropertyToID("_RetroLocalFogPrevious");
+        internal static readonly int LocalFogCurrent = Shader.PropertyToID("_RetroLocalFogCurrent");
+        internal static readonly int LocalFogField = Shader.PropertyToID("_RetroLocalFogField");
+        internal static readonly int LocalFogParams = Shader.PropertyToID("_RetroLocalFogParams");
+        internal static readonly int BeamGradients = Shader.PropertyToID("_RetroBeamGradients");
 
         internal static readonly int MeshLightColor = Shader.PropertyToID("_RetroMeshLightColor");
         internal static readonly int MeshLightFade = Shader.PropertyToID("_RetroMeshLightFade");
@@ -76,6 +81,8 @@ namespace RetroPSX.Rendering
         internal static readonly int MeshLightAxis = Shader.PropertyToID("_RetroMeshLightAxis");
         internal static readonly int MeshLightPosition = Shader.PropertyToID("_RetroMeshLightPosition");
         internal static readonly int MeshLightCone = Shader.PropertyToID("_RetroMeshLightCone");
+        internal static readonly int MeshLightStyle = Shader.PropertyToID("_RetroMeshLightStyle");
+        internal static readonly int MeshLightGradient = Shader.PropertyToID("_RetroMeshLightGradient");
 
         internal static readonly int CRTParams0 = Shader.PropertyToID("_RetroCRTParams0");
         internal static readonly int CRTParams1 = Shader.PropertyToID("_RetroCRTParams1");

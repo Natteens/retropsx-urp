@@ -20,6 +20,8 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
             #include "../Includes/RetroPSXCore.hlsl"
             #include "../Includes/RetroPSXNoise.hlsl"
             #include "../Includes/RetroPSXShadows.hlsl"
+            #include "../Includes/RetroPSXFog.hlsl"
+            #include "../Includes/RetroPSXLocalFog.hlsl"
 
             #define RETRO_FOUR_PI 12.56637
             #define RETRO_MAX_ANISOTROPY 0.8
@@ -32,10 +34,9 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
             #define RETRO_DEBUG_LIGHT_VISIBILITY 10
             #define RETRO_LOCAL_FOG_STEPS 24
             #define RETRO_LOCAL_FOG_HEIGHT_SCALE 4.0
-            #define RETRO_LOCAL_FOG_CONTRAST 2.8
-            #define RETRO_LOCAL_FOG_WARP_SCALE 0.5
-            #define RETRO_LOCAL_FOG_WARP_STRENGTH 0.9
             #define RETRO_MIN_SURFACE_FADE 0.001
+            #define RETRO_MIN_EDGE_FALLOFF 0.02
+            #define RETRO_BEAM_GRADIENT_SAMPLES 32.0
 
             struct RetroVolumetricLightData
             {
@@ -48,19 +49,9 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 float4 patternExtra;
                 float4 stylization;
                 float4 shaftShape;
-                float4 sourceTint;
-                float4 endTint;
+                float4 gradient;
+                float4 extra;
                 float4 right;
-            };
-
-            struct RetroLocalFogVolumeData
-            {
-                float4 positionRadius;
-                float4 halfExtentsDensity;
-                float4 rotation;
-                float4 colorEdge;
-                float4 noiseParams;
-                float4 scrollTime;
             };
 
             float4 _RetroVolumeParams0;
@@ -83,6 +74,9 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
             int _RetroLocalFogVolumeCount;
             StructuredBuffer<RetroLocalFogVolumeData> _RetroLocalFogVolumes;
             TEXTURE3D(_RetroFogField);
+            TEXTURE3D(_RetroLocalFogField);
+            float4 _RetroLocalFogParams;
+            TEXTURE2D(_RetroBeamGradients);
             TEXTURE2D(_RetroPattern0); SAMPLER(sampler_RetroPattern0);
             TEXTURE2D(_RetroPattern1); SAMPLER(sampler_RetroPattern1);
             TEXTURE2D(_RetroPattern2); SAMPLER(sampler_RetroPattern2);
@@ -100,6 +94,12 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 float g2 = g * g;
                 float phaseBase = max(1.0 + g2 - 2.0 * g * cosine, 1e-4);
                 return (1.0 - g2) / max(RETRO_FOUR_PI * pow(phaseBase, 1.5), 1e-4);
+            }
+
+            float4 BeamGradient(float row, float t)
+            {
+                float u = (0.5 + saturate(t) * (RETRO_BEAM_GRADIENT_SAMPLES - 1.0)) / RETRO_BEAM_GRADIENT_SAMPLES;
+                return SAMPLE_TEXTURE2D_LOD(_RetroBeamGradients, sampler_LinearClamp, float2(u, row), 0.0);
             }
 
             float FogHeight(float y)
@@ -176,7 +176,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 else if (type == 2) value = fmod(floor(uv.x * 8.0) + floor(uv.y * 8.0), 2.0);
                 else if (type == 3) value = saturate(1.0 - length(uv - 0.5) * 2.0);
                 else if (type == 4) value = RetroPSX_Hash12(floor(uv * 64.0));
-                else if (type == 5) value = SamplePatternTexture((int)light.endTint.w, uv);
+                else if (type == 5) value = SamplePatternTexture((int)light.extra.w, uv);
 
                 value = pow(saturate(value), max(light.patternParams.y, 0.01));
                 value = smoothstep(light.patternParams.z - light.patternParams.w, light.patternParams.z + light.patternParams.w, value);
@@ -316,8 +316,8 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 half4 shadowParams = LocalShadowParams(light);
                 if (shadowParams.w >= -1.5 && shadowParams.w < 0.0) return 0.0;
                 float4 shape = light.shaftShape;
-                float4 sourceTint = light.sourceTint;
-                bool rangeRelative = sourceTint.w > 0.5;
+                float gradientRow = light.gradient.x;
+                bool rangeRelative = light.gradient.y > 0.5;
                 float extinction = lightColor.w * (rangeRelative ? rcp(source.w) : 0.045);
                 float stepLength = (exit - entry) * source.w / steps;
                 float distanceAlongRay = entry * source.w + rayOffset * stepLength;
@@ -348,7 +348,8 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     float attenuation = edge * falloff * (1.0 - radial * shape.x);
                     if (attenuation <= 1e-4) continue;
 
-                    attenuation *= lerp(1.0, Pattern(light, positionWS, relative), patternStrength);
+                    float4 tint = BeamGradient(gradientRow, axial01);
+                    attenuation *= tint.a * lerp(1.0, Pattern(light, positionWS, relative), patternStrength);
                     attenuation *= FogFieldSample(positionWS).y;
                     float opacity = 1.0 - exp(-extinction * attenuation * stepLength);
                     float weight = throughput * opacity;
@@ -358,7 +359,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                         visibilitySum += visibility * weight;
                         visibilityWeight += weight;
                     }
-                    integral += lerp(sourceTint.rgb, light.endTint.rgb, axial01) * (weight * visibility * exp(-FogOpticalDepth(rayOrigin, positionWS)));
+                    integral += tint.rgb * (weight * visibility * exp(-FogOpticalDepth(rayOrigin, positionWS)));
                     throughput *= 1.0 - opacity;
                     if (throughput < RETRO_MIN_TRANSMITTANCE) break;
                 }
@@ -394,7 +395,8 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     if (attenuation <= 1e-4)
                         continue;
                     float shadowVisibility = LocalShadow(positionWS, relative, LocalShadowParams(light));
-                    float3 received = light.colorDensity.rgb * (attenuation * shadowVisibility);
+                    float4 tint = BeamGradient(light.gradient.x, distanceToLight / max(range, 1e-3));
+                    float3 received = light.colorDensity.rgb * tint.rgb * (attenuation * shadowVisibility * tint.a);
                     fogLight += received;
                     if (!ownBeam)
                         continue;
@@ -408,33 +410,26 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 }
             }
 
-            float3 InverseRotate(float4 rotation, float3 value)
-            {
-                float3 axis = -rotation.xyz;
-                float3 inner = cross(axis, value) + rotation.w * value;
-                return value + 2.0 * cross(axis, inner);
-            }
-
             float LocalFogDensity(RetroLocalFogVolumeData volume, float3 local, float3 halfExtents, float3 positionWS)
             {
-                float3 edges = smoothstep(1.0, 1.0 - volume.colorEdge.w, abs(local) / halfExtents);
-                float mask = edges.x * edges.y * edges.z;
+                float edge = max(volume.colorEdge.w, RETRO_MIN_EDGE_FALLOFF);
+                float3 inner = max(abs(local) / halfExtents - (1.0 - edge), 0.0) / edge;
+                float mask = 1.0 - smoothstep(0.0, 1.0, length(inner));
                 float height01 = saturate(0.5 + 0.5 * local.y / halfExtents.y);
                 mask *= exp(-volume.noiseParams.z * height01 * RETRO_LOCAL_FOG_HEIGHT_SCALE);
                 if (mask <= 1e-4)
                     return 0.0;
 
-                float3 p = (positionWS - volume.scrollTime.xyz) * volume.noiseParams.x;
-                float3 q = p * RETRO_LOCAL_FOG_WARP_SCALE - volume.scrollTime.xyz * volume.noiseParams.x;
-                float3 warp = float3(RetroPSX_ValueNoise3(q), RetroPSX_ValueNoise3(q + 31.7), RetroPSX_ValueNoise3(q + 67.3)) - 0.5;
-                float billow = RetroPSX_Fbm3(p + warp * RETRO_LOCAL_FOG_WARP_STRENGTH);
-                float erosion = volume.noiseParams.y;
-                float shaped = mask * (1.0 + (billow - 0.5) * RETRO_LOCAL_FOG_CONTRAST * erosion) - (1.0 - mask) * erosion;
+                float slot = volume.motion.w;
+                float billow = slot >= 0.0
+                    ? SAMPLE_TEXTURE3D_LOD(_RetroLocalFogField, sampler_LinearClamp, RetroPSX_LocalFogAtlasUV(local / halfExtents * 0.5 + 0.5, slot), 0.0).r
+                    : RetroPSX_LocalBillow(volume, positionWS, _RetroLocalFogParams.z);
+                float shaped = mask * billow - (1.0 - mask) * volume.noiseParams.y;
                 return volume.halfExtentsDensity.w * saturate(shaped);
             }
 
             float3 MarchLocalFogVolumes(float3 rayOrigin, float3 rayDirection, float sceneDistance, float phase, half3 sunColor,
-                inout float localTransmittance)
+                float rayOffset, float globalTransmittance, inout float3 globalScattering, inout float localTransmittance)
             {
                 float3 scattering = 0.0;
                 float unusedSum = 0.0;
@@ -444,8 +439,8 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 {
                     RetroLocalFogVolumeData volume = _RetroLocalFogVolumes[index];
                     float3 halfExtents = max(volume.halfExtentsDensity.xyz, 1e-4);
-                    float3 localOrigin = InverseRotate(volume.rotation, rayOrigin - volume.positionRadius.xyz);
-                    float3 localRay = InverseRotate(volume.rotation, rayDirection);
+                    float3 localOrigin = RetroPSX_InverseRotate(volume.rotation, rayOrigin - volume.positionRadius.xyz);
+                    float3 localRay = RetroPSX_InverseRotate(volume.rotation, rayDirection);
                     float3 inverse = rcp(abs(localRay) > 1e-6 ? localRay : 1e-6);
                     float3 negativeFace = (-halfExtents - localOrigin) * inverse;
                     float3 positiveFace = (halfExtents - localOrigin) * inverse;
@@ -457,13 +452,13 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                         continue;
 
                     float stepLength = (exit - entry) / RETRO_LOCAL_FOG_STEPS;
-                    float surfaceFade = max(volume.scrollTime.w, RETRO_MIN_SURFACE_FADE);
+                    float surfaceFade = max(volume.windFade.w, RETRO_MIN_SURFACE_FADE);
                     float transmittance = 1.0;
                     float3 integral = 0.0;
                     [loop]
                     for (int stepIndex = 0; stepIndex < RETRO_LOCAL_FOG_STEPS; stepIndex++)
                     {
-                        float distanceAlongRay = entry + (stepIndex + 0.5) * stepLength;
+                        float distanceAlongRay = entry + (stepIndex + rayOffset) * stepLength;
                         float3 positionWS = rayOrigin + rayDirection * distanceAlongRay;
                         float density = LocalFogDensity(volume, localOrigin + localRay * distanceAlongRay, halfExtents, positionWS);
                         density *= saturate((sceneDistance - distanceAlongRay) / surfaceFade);
@@ -477,12 +472,16 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                             LocalLights(positionWS, stepLength, 0.0, beam, fogLight, unusedSum, unusedWeight);
                         float3 emission = volume.colorEdge.rgb * lerp(_RetroVolumeAmbient.a, 1.0, mainShadow)
                             + volume.noiseParams.w * (sunColor * (phase * mainShadow) + fogLight);
+                        emission = RetroPSX_ApplyFog(emission, RetroPSX_GetFogFactor(positionWS), 1.0);
                         float stepTransmittance = exp(-density * stepLength);
                         integral += transmittance * (1.0 - stepTransmittance) * emission * exp(-FogOpticalDepth(rayOrigin, positionWS));
                         transmittance *= stepTransmittance;
                         if (transmittance < RETRO_MIN_TRANSMITTANCE)
                             break;
                     }
+                    float frontTransmittance = exp(-FogOpticalDepth(rayOrigin, rayOrigin + rayDirection * entry));
+                    float front = saturate((1.0 - frontTransmittance) / max(1.0 - globalTransmittance, 1e-4));
+                    globalScattering *= lerp(transmittance, 1.0, front);
                     scattering += integral * localTransmittance;
                     localTransmittance *= transmittance;
                 }
@@ -632,8 +631,9 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 if (_RetroLocalFogVolumeCount > 0)
                 {
                     float localTransmittance = 1.0;
-                    float3 localScattering = MarchLocalFogVolumes(rayOrigin, rayDirection, sceneDistance, phase, sunColor, localTransmittance);
-                    scattering = scattering * localTransmittance + localScattering;
+                    float3 localScattering = MarchLocalFogVolumes(rayOrigin, rayDirection, sceneDistance, phase, sunColor,
+                        rayOffset, transmittance, scattering, localTransmittance);
+                    scattering += localScattering;
                     transmittance *= localTransmittance;
                 }
 

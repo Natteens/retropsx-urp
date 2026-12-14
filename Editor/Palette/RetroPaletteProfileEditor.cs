@@ -30,6 +30,31 @@ namespace RetroPSX.Editor
             };
         }
 
+        public override Texture2D RenderStaticPreview(string assetPath, Object[] subAssets, int width, int height)
+        {
+            var palette = (RetroPaletteProfile)target;
+            int count = palette.Count;
+            if (count == 0 || width <= 0 || height <= 0)
+                return null;
+
+            int columns = Mathf.CeilToInt(Mathf.Sqrt(count));
+            int rows = Mathf.CeilToInt(count / (float)columns);
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                int row = rows - 1 - Mathf.Min(rows - 1, y * rows / height);
+                for (int x = 0; x < width; x++)
+                {
+                    int index = row * columns + Mathf.Min(columns - 1, x * columns / width);
+                    pixels[y * width + x] = index < count ? palette[index] : Color.clear;
+                }
+            }
+            var preview = new Texture2D(width, height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            preview.SetPixels32(pixels);
+            preview.Apply(false, false);
+            return preview;
+        }
+
         public override void OnInspectorGUI()
         {
             serializedObject.Update();

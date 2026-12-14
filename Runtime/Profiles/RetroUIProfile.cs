@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/UI", fileName = "RetroUIProfile")]
+    [Icon(RetroPSXIcons.UI)]
     public sealed class RetroUIProfile : ScriptableObject
     {
         [SerializeField, Tooltip("The default policy for world-space UI Toolkit panels. Native panels are drawn after RetroPSX presentation on the Native UI layer.")]

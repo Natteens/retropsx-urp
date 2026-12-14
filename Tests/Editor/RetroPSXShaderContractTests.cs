@@ -37,6 +37,30 @@ namespace RetroPSX.Tests
             Assert.That(shaders.MeshLight?.name, Is.EqualTo("Hidden/RetroPSX/MeshLight"));
             Assert.That(shaders.Fog3D, Is.Not.Null);
             Assert.That(shaders.Fog3D.HasKernel("Simulate"), Is.True);
+            Assert.That(shaders.Fog3D.HasKernel("SimulateLocal"), Is.True);
+        }
+
+        [TestCase("RETRO_LOCAL_FOG_WIDTH", RetroFogSimulation.LocalWidth)]
+        [TestCase("RETRO_LOCAL_FOG_HEIGHT", RetroFogSimulation.LocalHeight)]
+        [TestCase("RETRO_LOCAL_FOG_DEPTH", RetroFogSimulation.LocalDepth)]
+        [TestCase("RETRO_LOCAL_FOG_SLOTS", RetroFogSimulation.LocalSlots)]
+        public void LocalFogAtlasLayoutMatchesTheSimulation(string define, int expected)
+        {
+            PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
+            Assert.That(package, Is.Not.Null);
+            string source = File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime", "Shaders", "Includes", "RetroPSXLocalFog.hlsl"));
+            StringAssert.Contains($"#define {define} {expected}\n", source.Replace("\r\n", "\n"));
+        }
+
+        [Test]
+        public void BeamShadersSampleTheGradientAtlasLikeItIsBaked()
+        {
+            PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
+            Assert.That(package, Is.Not.Null);
+            string shaders = Path.Combine(package.resolvedPath, "Runtime", "Shaders", "Atmosphere");
+            string expected = $"#define RETRO_BEAM_GRADIENT_SAMPLES {RetroBeamGradientAtlas.Samples}.0";
+            StringAssert.Contains(expected, File.ReadAllText(Path.Combine(shaders, "RetroPSXVolumetricRaymarch.shader")));
+            StringAssert.Contains(expected, File.ReadAllText(Path.Combine(shaders, "RetroPSXMeshLight.shader")));
         }
 
         [Test]

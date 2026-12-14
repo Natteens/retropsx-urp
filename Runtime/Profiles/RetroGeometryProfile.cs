@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Geometry", fileName = "RetroGeometryProfile")]
+    [Icon(RetroPSXIcons.Geometry)]
     public sealed class RetroGeometryProfile : ScriptableObject
     {
         [SerializeField] private RetroGeometryPrecisionMode precisionMode = RetroGeometryPrecisionMode.AuthenticInteger;

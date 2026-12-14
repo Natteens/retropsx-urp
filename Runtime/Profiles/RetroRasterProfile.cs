@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Raster", fileName = "RetroRasterProfile")]
+    [Icon(RetroPSXIcons.Raster)]
     public sealed class RetroRasterProfile : ScriptableObject
     {
         [SerializeField] private RetroRasterMode mode = RetroRasterMode.InternalHeight;

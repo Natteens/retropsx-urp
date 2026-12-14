@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Fog", fileName = "RetroFogProfile")]
+    [Icon(RetroPSXIcons.Fog)]
     public sealed class RetroFogProfile : ScriptableObject
     {
         public const float MinimumCellSize = 0.25f;

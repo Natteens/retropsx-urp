@@ -23,7 +23,11 @@ Shader "Hidden/RetroPSX/MeshLight"
             #define RETRO_DUST_GAIN 2.0
             #define RETRO_SOURCE_SOFTNESS 0.05
             #define RETRO_EPSILON 1e-5
+            #define RETRO_BEAM_GRADIENT_SAMPLES 32.0
 
+            TEXTURE2D(_RetroBeamGradients);
+            float4 _RetroMeshLightStyle;
+            float4 _RetroMeshLightGradient;
             float4 _RetroMeshLightColor;
             float4 _RetroMeshLightFade;
             float4 _RetroMeshLightDust;
@@ -49,6 +53,20 @@ Shader "Hidden/RetroPSX/MeshLight"
                 output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 return output;
+            }
+
+            float4 BeamGradient(float t)
+            {
+                float u = (0.5 + saturate(t) * (RETRO_BEAM_GRADIENT_SAMPLES - 1.0)) / RETRO_BEAM_GRADIENT_SAMPLES;
+                return SAMPLE_TEXTURE2D_LOD(_RetroBeamGradients, sampler_LinearClamp, float2(u, _RetroMeshLightGradient.x), 0.0);
+            }
+
+            float PolygonRadial(float3 perpendicular, float3 right, float3 up, float sides)
+            {
+                float sector = TWO_PI / sides;
+                float angle = atan2(dot(perpendicular, up), dot(perpendicular, right));
+                float offset = angle - sector * (floor(angle / sector) + 0.5);
+                return length(perpendicular) * cos(offset);
             }
 
             bool ClipCone(float3 origin, float3 ray, float3 apex, float3 axis, float cosineSquared, float lower, float upper,
@@ -120,7 +138,11 @@ Shader "Hidden/RetroPSX/MeshLight"
                 float tangent = max(_RetroMeshLightCone.x, RETRO_EPSILON);
                 float apexOffset = _RetroMeshLightCone.y / tangent;
                 float3 apex = _RetroMeshLightPosition.xyz - axis * apexOffset;
-                float cosineSquared = rcp(1.0 + tangent * tangent);
+                float sides = max(_RetroMeshLightStyle.w, 3.0);
+                float3 right = _RetroMeshLightStyle.xyz;
+                float3 up = cross(axis, right);
+                float circumscribed = tangent / cos(PI / sides);
+                float cosineSquared = rcp(1.0 + circumscribed * circumscribed);
                 float entry = 0.0;
                 float exit = sceneDistance;
                 if (!ClipCone(rayOrigin, ray, apex, axis, cosineSquared, apexOffset, apexOffset + range, entry, exit))
@@ -131,6 +153,7 @@ Shader "Hidden/RetroPSX/MeshLight"
                 float softness = _RetroMeshLightCone.z;
                 float stepLength = (exit - entry) / RETRO_BEAM_STEPS;
                 float opticalDepth = 0.0;
+                float3 colorDepth = 0.0;
                 [loop]
                 for (int stepIndex = 0; stepIndex < RETRO_BEAM_STEPS; stepIndex++)
                 {
@@ -138,7 +161,7 @@ Shader "Hidden/RetroPSX/MeshLight"
                     float3 positionWS = rayOrigin + ray * distanceAlongRay;
                     float3 relative = positionWS - apex;
                     float height = dot(relative, axis);
-                    float radial = saturate(length(relative - height * axis) / max(height * tangent, RETRO_EPSILON));
+                    float radial = saturate(PolygonRadial(relative - height * axis, right, up, sides) / max(height * tangent, RETRO_EPSILON));
                     float axial01 = saturate((height - apexOffset) / range);
                     float edge = 1.0 - smoothstep(1.0 - softness, 1.0, radial);
                     float core = pow(saturate(1.0 - radial * radial), _RetroMeshLightFade.x);
@@ -148,8 +171,12 @@ Shader "Hidden/RetroPSX/MeshLight"
                     float dustNoise = RetroPSX_Fbm3(positionWS * _RetroMeshLightDust.y + axis * (time * _RetroMeshLightDust.z) + seed);
                     float dust = lerp(1.0, dustNoise * RETRO_DUST_GAIN, _RetroMeshLightDust.x);
                     float fog = exp(-_RetroMeshLightCone.w * distanceAlongRay);
-                    opticalDepth += edge * core * axialFade * surfaceFade * cameraFade * dust * fog * stepLength;
+                    float4 tint = BeamGradient(axial01);
+                    float weight = edge * core * axialFade * surfaceFade * cameraFade * dust * fog * stepLength * tint.a;
+                    opticalDepth += weight;
+                    colorDepth += tint.rgb * weight;
                 }
+                float3 beamColor = colorDepth / max(opticalDepth, RETRO_EPSILON);
 
                 float alignment = abs(dot(ray, axis));
                 float viewFade = 1.0 - _RetroMeshLightFade.w * smoothstep(RETRO_VIEW_FADE_START, 1.0, alignment);
@@ -158,7 +185,7 @@ Shader "Hidden/RetroPSX/MeshLight"
                     flicker *= step(frac(time * _RetroMeshLightFlicker.z + seed), _RetroMeshLightFlicker.w);
 
                 float scattering = (1.0 - exp(-_RetroMeshLightColor.a * opticalDepth)) * viewFade * flicker;
-                return half4(_RetroMeshLightColor.rgb * max(scattering, 0.0), 0.0);
+                return half4(_RetroMeshLightColor.rgb * beamColor * max(scattering, 0.0), 0.0);
             }
             ENDHLSL
         }

@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Lighting", fileName = "RetroLightingProfile")]
+    [Icon(RetroPSXIcons.Lighting)]
     public sealed class RetroLightingProfile : ScriptableObject
     {
         [SerializeField] private RetroLightingMode defaultMode = RetroLightingMode.VertexLit;

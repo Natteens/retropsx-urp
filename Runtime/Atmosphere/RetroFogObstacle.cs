@@ -16,6 +16,7 @@ namespace RetroPSX
     }
 
     [ExecuteAlways, DisallowMultipleComponent]
+    [Icon(RetroPSXIcons.FogObstacle)]
     public sealed class RetroFogObstacle : MonoBehaviour
     {
         private const float MaximumReaction = 4f;

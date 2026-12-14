@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Volumetric Pattern", fileName = "RetroVolumetricPattern")]
+    [Icon(RetroPSXIcons.Pattern)]
     public sealed class RetroVolumetricPattern : ScriptableObject
     {
         [SerializeField] private RetroVolumetricPatternType type = RetroVolumetricPatternType.None;

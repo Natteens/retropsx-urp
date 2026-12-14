@@ -22,8 +22,13 @@ namespace RetroPSX.Tests
         private const int CapVertices = 2;
         private const float CoverageTolerance = 1e-3f;
         private const float HalfAngle = 0.5f;
+        private const float GradientRow = 0.25f;
+        private const float LocalSlot = 3f;
 
         private readonly List<Object> created = new();
+
+        private static ComputeShader LoadFogCompute() =>
+            Resources.Load<RetroPSXShaderResources>(RetroPSXShaderResources.ResourcePath).Fog3D;
 
         [TearDown]
         public void TearDown()
@@ -218,18 +223,54 @@ namespace RetroPSX.Tests
             Assert.That(cone, Is.Not.Null);
             Assert.That(cone.vertexCount, Is.GreaterThan(0));
 
+            float tangent = Mathf.Tan(light.spotAngle * HalfAngle * Mathf.Deg2Rad);
+            float coreWidth = serialized.FindProperty("hybridCoreWidth").floatValue;
             var properties = new MaterialPropertyBlock();
-            volume.ApplyMeshCone(properties, FogExtinction);
+            volume.ApplyMeshCone(properties, FogExtinction, GradientRow);
             Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightFade).x, Is.GreaterThan(0f));
             Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightPosition).w, Is.EqualTo(light.range).Within(1e-4f));
             Vector4 shape = properties.GetVector(RetroPSXShaderIDs.MeshLightCone);
-            Assert.That(shape.x, Is.EqualTo(Mathf.Tan(light.spotAngle * HalfAngle * Mathf.Deg2Rad)).Within(1e-4f));
+            Assert.That(shape.x, Is.EqualTo(tangent * coreWidth).Within(1e-4f), "Hybrid draws a narrow mesh core inside the raymarched haze.");
             Assert.That(shape.w, Is.EqualTo(FogExtinction).Within(1e-6f));
+            Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightGradient).x, Is.EqualTo(GradientRow));
+            Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightStyle).w, Is.EqualTo(serialized.FindProperty("coneSides").intValue));
 
             serialized.FindProperty("mode").enumValueIndex = (int)RetroVolumetricLightMode.MeshCone;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(volume.UsesRaymarch, Is.False);
             Assert.That(volume.UsesMeshCone, Is.True);
+            volume.ApplyMeshCone(properties, FogExtinction, GradientRow);
+            Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightCone).x, Is.EqualTo(tangent).Within(1e-4f));
+        }
+
+        [Test]
+        public void BeamGradientBakesInLinearSpaceAndRebakesOnChange()
+        {
+            var lightObject = Track(new GameObject("RetroPSX Gradient Test"));
+            lightObject.AddComponent<Light>().type = LightType.Spot;
+            RetroVolumetricLight volume = lightObject.AddComponent<RetroVolumetricLight>();
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.red, 0f), new GradientColorKey(Color.blue, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            volume.ColorGradient = gradient;
+
+            Color[] baked = volume.BakedGradient;
+            int version = volume.GradientVersion;
+            Assert.That(baked.Length, Is.EqualTo(RetroBeamGradientAtlas.Samples));
+            Assert.That(baked[0].r, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(baked[0].a, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(baked[^1].b, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(baked[^1].a, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(volume.BakedGradient, Is.SameAs(baked));
+            Assert.That(volume.GradientVersion, Is.EqualTo(version), "An unchanged gradient must not be baked again.");
+
+            volume.ColorGradient = gradient;
+            Assert.That(volume.BakedGradient, Is.SameAs(baked), "Rebaking reuses the sample array.");
+            Assert.That(volume.GradientVersion, Is.GreaterThan(version));
+
+            using var atlas = new RetroBeamGradientAtlas();
+            Assert.That(atlas.Assign(2, volume), Is.EqualTo(RetroBeamGradientAtlas.RowCoordinate(2)));
         }
 
         [Test]
@@ -273,10 +314,37 @@ namespace RetroPSX.Tests
         public void LocalFogVolumePacksItsSurfaceFade()
         {
             RetroLocalFogVolume volume = CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0);
-            RetroLocalFogVolumeData data = volume.Pack(0f);
-            Assert.That(data.ScrollTime.w, Is.EqualTo(volume.SurfaceFade));
+            RetroLocalFogVolumeData data = volume.Pack(LocalSlot, true);
+            Assert.That(data.WindFade.w, Is.EqualTo(volume.SurfaceFade));
             Assert.That(data.ColorEdge.w, Is.EqualTo(volume.EdgeFalloff));
             Assert.That(data.HalfExtentsDensity.w, Is.EqualTo(volume.Density));
+            Assert.That(data.Motion.w, Is.EqualTo(LocalSlot));
+            Assert.That(data.State.x, Is.EqualTo(1f));
+            Assert.That(volume.Pack(RetroLocalFogVolume.NoSlot, false).State.x, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void LocalFogVolumeKeepsItsSimulationSlotAcrossFrames()
+        {
+            using var simulation = new RetroFogSimulation(LoadFogCompute());
+            if (!simulation.IsLocalSupported)
+                Assert.Ignore("The local fog simulation needs compute shaders and 3D render textures.");
+            RetroLocalFogVolume first = CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0);
+            RetroLocalFogVolume second = CreateLocalFogVolume(new Vector3(4f, 0f, 8f), 0);
+
+            simulation.Step(0f, 1, null);
+            simulation.PrepareLocal();
+            float firstSlot = simulation.ResolveSlot(first, true, out bool firstFresh);
+            float secondSlot = simulation.ResolveSlot(second, true, out _);
+            Assert.That(firstFresh, Is.True, "A newly claimed slot starts from the target density.");
+            Assert.That(secondSlot, Is.Not.EqualTo(firstSlot));
+
+            simulation.Step(0.016f, 2, null);
+            simulation.PrepareLocal();
+            Assert.That(simulation.ResolveSlot(first, true, out bool stillFresh), Is.EqualTo(firstSlot));
+            Assert.That(stillFresh, Is.False, "A slot simulated last frame keeps advecting its history.");
+            Assert.That(simulation.ResolveSlot(second, false, out _), Is.EqualTo(RetroLocalFogVolume.NoSlot),
+                "A camera that does not simulate only reads slots written this frame.");
         }
 
         [Test]

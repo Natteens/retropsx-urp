@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Pipeline Profile", fileName = "RetroPSXPipelineProfile")]
+    [Icon(RetroPSXIcons.Pipeline)]
     public sealed class RetroPSXPipelineProfile : ScriptableObject
     {
         [SerializeField] private bool enabled = true;
@@ -17,6 +18,8 @@ namespace RetroPSX
         [SerializeField] private RetroDisplayProfile display;
         [SerializeField] private RetroDebugProfile debug;
         [SerializeField] private RetroUIProfile ui;
+        [SerializeField, Tooltip("Import settings applied to textures from the Retro PSX Editor. Not used while rendering.")]
+        private RetroTextureProfile texture;
 
         public bool Enabled => enabled;
         public RetroSceneViewMode SceneViewPreview => sceneViewPreview;
@@ -29,6 +32,7 @@ namespace RetroPSX
         public RetroDisplayProfile Display => display;
         public RetroDebugProfile Debug => debug;
         public RetroUIProfile UI => ui;
+        public RetroTextureProfile Texture => texture;
         public bool IsComplete => raster != null && geometry != null && color != null && lighting != null && fog != null && volumetrics != null && display != null && debug != null;
     }
 }

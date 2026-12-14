@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Display", fileName = "RetroDisplayProfile")]
+    [Icon(RetroPSXIcons.Display)]
     public sealed class RetroDisplayProfile : ScriptableObject
     {
         [SerializeField] private bool enabled;

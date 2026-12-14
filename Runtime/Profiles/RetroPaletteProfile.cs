@@ -4,6 +4,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Palette", fileName = "RetroPaletteProfile")]
+    [Icon(RetroPSXIcons.Palette)]
     public sealed class RetroPaletteProfile : ScriptableObject
     {
         public const int MaxColors = 64;

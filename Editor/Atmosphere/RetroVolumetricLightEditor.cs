@@ -9,8 +9,7 @@ namespace RetroPSX.Editor
     {
         private static readonly string[] ShaftProperties =
         {
-            "radialFalloff", "sourceFade", "rangeFade", "faceting",
-            "sourceTint", "endTint", "rangeRelativeDensity"
+            "radialFalloff", "sourceFade", "rangeFade", "faceting", "rangeRelativeDensity"
         };
 
         private static readonly string[] ConeProperties =
@@ -44,6 +43,8 @@ namespace RetroPSX.Editor
                 hidden.AddRange(ShaftProperties);
             if (!usesCone)
                 hidden.AddRange(ConeProperties);
+            if (!usesCone || mode != RetroVolumetricLightMode.Hybrid)
+                hidden.Add("hybridCoreWidth");
 
             DrawPropertiesExcluding(serializedObject, hidden.ToArray());
             serializedObject.ApplyModifiedProperties();

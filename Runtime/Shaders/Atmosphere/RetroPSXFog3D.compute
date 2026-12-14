@@ -1,6 +1,7 @@
 #pragma kernel Simulate
+#pragma kernel SimulateLocal
 
-#include "../Includes/RetroPSXNoise.hlsl"
+#include "../Includes/RetroPSXLocalFog.hlsl"
 
 #define RETRO_FOG_THREADS 4
 #define RETRO_FOG_NOISE_GAIN 1.6
@@ -21,9 +22,20 @@ struct RetroFogObstacleData
     float4 options;
 };
 
+struct RetroObstacleInfluence
+{
+    float3 velocity;
+    float clear;
+    float fogMask;
+    float lightMask;
+};
+
 Texture3D<float2> _RetroFogPrevious;
 RWTexture3D<float2> _RetroFogCurrent;
+Texture3D<float> _RetroLocalFogPrevious;
+RWTexture3D<float> _RetroLocalFogCurrent;
 StructuredBuffer<RetroFogObstacleData> _RetroFogObstacles;
+StructuredBuffer<RetroLocalFogVolumeData> _RetroLocalFogVolumes;
 SamplerState sampler_LinearClamp;
 
 float4 _RetroFogGridOrigin;
@@ -33,59 +45,35 @@ float4 _RetroFogWind;
 float4 _RetroFogNoise;
 float4 _RetroFogShape;
 float4 _RetroFogReaction;
-
-float3 InverseRotate(float4 rotation, float3 value)
-{
-    float3 axis = -rotation.xyz;
-    float3 inner = cross(axis, value) + rotation.w * value;
-    return value + 2.0 * cross(axis, inner);
-}
+float4 _RetroLocalFogParams;
 
 float ObstacleDistance(RetroFogObstacleData obstacle, float3 positionWS)
 {
-    float3 local = InverseRotate(obstacle.rotation, positionWS - obstacle.positionShape.xyz);
+    float3 local = RetroPSX_InverseRotate(obstacle.rotation, positionWS - obstacle.positionShape.xyz);
     if (obstacle.positionShape.w < RETRO_FOG_SHAPE_BOX)
         return length(local) - obstacle.halfExtentsBlockFog.x;
     float3 outside = abs(local) - obstacle.halfExtentsBlockFog.xyz;
     return length(max(outside, 0.0)) + min(max(outside.x, max(outside.y, outside.z)), 0.0);
 }
 
-float TargetDensity(float3 positionWS)
+float3 Turbulence(float3 positionWS, float noiseScale, float strength, float time)
 {
-    float time = _RetroFogWind.w;
-    float height = exp(-_RetroFogShape.y * max(positionWS.y - _RetroFogShape.x, 0.0));
-    float noise = RetroPSX_Fbm3((positionWS - _RetroFogWind.xyz * time) * _RetroFogNoise.x);
-    float contrast = (noise - 0.5) * 2.0 * RETRO_FOG_NOISE_GAIN * _RetroFogNoise.y;
-    return height * max(0.0, 1.0 + contrast);
-}
-
-float3 Turbulence(float3 positionWS)
-{
-    float3 p = positionWS * _RetroFogNoise.x * RETRO_FOG_TURBULENCE_SCALE + _RetroFogWind.w * RETRO_FOG_TURBULENCE_SPEED;
+    float3 p = positionWS * noiseScale * RETRO_FOG_TURBULENCE_SCALE + time * RETRO_FOG_TURBULENCE_SPEED;
     float3 swirl = float3(
         RetroPSX_ValueNoise3(p),
         RetroPSX_ValueNoise3(p + 31.7),
         RetroPSX_ValueNoise3(p + 67.3)) * 2.0 - 1.0;
     swirl.y *= RETRO_FOG_VERTICAL_TURBULENCE;
-    return swirl * _RetroFogNoise.z;
+    return swirl * strength;
 }
 
-[numthreads(RETRO_FOG_THREADS, RETRO_FOG_THREADS, RETRO_FOG_THREADS)]
-void Simulate(uint3 id : SV_DispatchThreadID)
+RetroObstacleInfluence Obstacles(float3 positionWS, float3 velocity, float cell, int count, float motionReaction, float deflection)
 {
-    uint3 dimensions = (uint3)_RetroFogGridSize.xyz;
-    if (any(id >= dimensions))
-        return;
-
-    float cell = _RetroFogGridOrigin.w;
-    float deltaTime = _RetroFogPreviousOrigin.w;
-    float3 positionWS = _RetroFogGridOrigin.xyz + ((float3)id + 0.5) * cell;
-    float3 velocity = _RetroFogWind.xyz + Turbulence(positionWS);
-    float clear = 0.0;
-    float fogMask = 1.0;
-    float lightMask = 1.0;
-    int count = (int)_RetroFogShape.z;
-
+    RetroObstacleInfluence result;
+    result.velocity = velocity;
+    result.clear = 0.0;
+    result.fogMask = 1.0;
+    result.lightMask = 1.0;
     for (int index = 0; index < count; index++)
     {
         RetroFogObstacleData obstacle = _RetroFogObstacles[index];
@@ -99,25 +87,49 @@ void Simulate(uint3 id : SV_DispatchThreadID)
         float awayLength = length(away);
         away = awayLength > 1e-4 ? away / awayLength : float3(0.0, 1.0, 0.0);
         float3 motion = obstacle.velocityReaction.xyz;
-        float motionWeight = influence * obstacle.velocityReaction.w * _RetroFogReaction.x;
-        velocity += motion * motionWeight;
-        velocity += cross(motion, away) * (motionWeight * obstacle.options.y);
-        float inward = min(dot(velocity, away), 0.0);
-        velocity -= away * (inward * influence * _RetroFogReaction.y);
-        clear = max(clear, motionWeight * saturate(length(motion) / RETRO_FOG_WAKE_SPEED) * RETRO_FOG_WAKE_STRENGTH);
+        float motionWeight = influence * obstacle.velocityReaction.w * motionReaction;
+        result.velocity += motion * motionWeight;
+        result.velocity += cross(motion, away) * (motionWeight * obstacle.options.y);
+        float inward = min(dot(result.velocity, away), 0.0);
+        result.velocity -= away * (inward * influence * deflection);
+        result.clear = max(result.clear, motionWeight * saturate(length(motion) / RETRO_FOG_WAKE_SPEED) * RETRO_FOG_WAKE_STRENGTH);
 
         float inside = smoothstep(-0.5 * cell, 0.5 * cell, distance);
         if (obstacle.halfExtentsBlockFog.w > 0.5)
-            fogMask = min(fogMask, inside);
+            result.fogMask = min(result.fogMask, inside);
         if (obstacle.options.x > 0.5)
-            lightMask = min(lightMask, inside);
+            result.lightMask = min(result.lightMask, inside);
     }
+    return result;
+}
+
+float TargetDensity(float3 positionWS)
+{
+    float time = _RetroFogWind.w;
+    float height = exp(-_RetroFogShape.y * max(positionWS.y - _RetroFogShape.x, 0.0));
+    float noise = RetroPSX_Fbm3((positionWS - _RetroFogWind.xyz * time) * _RetroFogNoise.x);
+    float contrast = (noise - 0.5) * 2.0 * RETRO_FOG_NOISE_GAIN * _RetroFogNoise.y;
+    return height * max(0.0, 1.0 + contrast);
+}
+
+[numthreads(RETRO_FOG_THREADS, RETRO_FOG_THREADS, RETRO_FOG_THREADS)]
+void Simulate(uint3 id : SV_DispatchThreadID)
+{
+    uint3 dimensions = (uint3)_RetroFogGridSize.xyz;
+    if (any(id >= dimensions))
+        return;
+
+    float cell = _RetroFogGridOrigin.w;
+    float deltaTime = _RetroFogPreviousOrigin.w;
+    float3 positionWS = _RetroFogGridOrigin.xyz + ((float3)id + 0.5) * cell;
+    float3 velocity = _RetroFogWind.xyz + Turbulence(positionWS, _RetroFogNoise.x, _RetroFogNoise.z, _RetroFogWind.w);
+    RetroObstacleInfluence influence = Obstacles(positionWS, velocity, cell, (int)_RetroFogShape.z, _RetroFogReaction.x, _RetroFogReaction.y);
 
     float target = TargetDensity(positionWS);
     float density = target;
     if (_RetroFogGridSize.w > 0.5)
     {
-        float3 source = positionWS - velocity * deltaTime;
+        float3 source = positionWS - influence.velocity * deltaTime;
         float3 uvw = (source - _RetroFogPreviousOrigin.xyz) / (_RetroFogGridSize.xyz * cell);
         if (all(uvw >= 0.0) && all(uvw <= 1.0))
         {
@@ -126,6 +138,48 @@ void Simulate(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    density *= (1.0 - saturate(clear)) * fogMask;
-    _RetroFogCurrent[id] = float2(max(density, 0.0), lightMask);
+    density *= (1.0 - saturate(influence.clear)) * influence.fogMask;
+    _RetroFogCurrent[id] = float2(max(density, 0.0), influence.lightMask);
+}
+
+[numthreads(RETRO_FOG_THREADS, RETRO_FOG_THREADS, RETRO_FOG_THREADS)]
+void SimulateLocal(uint3 id : SV_DispatchThreadID)
+{
+    uint volumeIndex = id.z / RETRO_LOCAL_FOG_DEPTH;
+    if (volumeIndex >= (uint)_RetroLocalFogParams.x || id.x >= RETRO_LOCAL_FOG_WIDTH || id.y >= RETRO_LOCAL_FOG_HEIGHT)
+        return;
+
+    RetroLocalFogVolumeData volume = _RetroLocalFogVolumes[volumeIndex];
+    float slot = volume.motion.w;
+    if (slot < 0.0)
+        return;
+
+    float3 dimensions = float3(RETRO_LOCAL_FOG_WIDTH, RETRO_LOCAL_FOG_HEIGHT, RETRO_LOCAL_FOG_DEPTH);
+    uint3 cellIndex = uint3(id.x, id.y, id.z % RETRO_LOCAL_FOG_DEPTH);
+    float3 halfExtents = max(volume.halfExtentsDensity.xyz, 1e-4);
+    float3 local = (((float3)cellIndex + 0.5) / dimensions * 2.0 - 1.0) * halfExtents;
+    float3 positionWS = volume.positionRadius.xyz + RetroPSX_Rotate(volume.rotation, local);
+    float3 cellSize = 2.0 * halfExtents / dimensions;
+    float cell = max(cellSize.x, max(cellSize.y, cellSize.z));
+    float deltaTime = _RetroLocalFogParams.y;
+    float time = _RetroLocalFogParams.z;
+
+    float3 velocity = volume.windFade.xyz + Turbulence(positionWS, volume.noiseParams.x, volume.motion.x, time);
+    RetroObstacleInfluence influence = Obstacles(positionWS, velocity, cell, (int)_RetroLocalFogParams.w, volume.motion.y, volume.motion.y);
+
+    float target = RetroPSX_LocalBillow(volume, positionWS, time);
+    float density = target;
+    if (volume.state.x < 0.5)
+    {
+        float3 source = RetroPSX_InverseRotate(volume.rotation, positionWS - influence.velocity * deltaTime - volume.positionRadius.xyz);
+        float3 uvw = source / halfExtents * 0.5 + 0.5;
+        if (all(uvw >= 0.0) && all(uvw <= 1.0))
+        {
+            float previous = _RetroLocalFogPrevious.SampleLevel(sampler_LinearClamp, RetroPSX_LocalFogAtlasUV(uvw, slot), 0.0);
+            density = lerp(previous, target, 1.0 - exp(-volume.motion.z * deltaTime));
+        }
+    }
+
+    density *= (1.0 - saturate(influence.clear)) * influence.fogMask;
+    _RetroLocalFogCurrent[uint3(cellIndex.xy, (uint)slot * RETRO_LOCAL_FOG_DEPTH + cellIndex.z)] = max(density, 0.0);
 }

@@ -3,6 +3,7 @@ using UnityEngine;
 namespace RetroPSX
 {
     [CreateAssetMenu(menuName = "RetroPSX/Texture Import Profile", fileName = "RetroTextureProfile")]
+    [Icon(RetroPSXIcons.Texture)]
     public sealed class RetroTextureProfile : ScriptableObject
     {
         [SerializeField] private FilterMode filterMode = FilterMode.Point;

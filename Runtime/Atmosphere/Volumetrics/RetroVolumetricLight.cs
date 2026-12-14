@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.Serialization;
 using RetroPSX.Rendering;
@@ -5,6 +6,7 @@ using RetroPSX.Rendering;
 namespace RetroPSX
 {
     [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Light))]
+    [Icon(RetroPSXIcons.VolumetricLight)]
     public sealed class RetroVolumetricLight : MonoBehaviour, IRetroCullable
     {
         private const float MaximumIntensity = 4f;
@@ -23,8 +25,11 @@ namespace RetroPSX
         private const float MaximumCorePower = 8f;
         private const int CapVertices = 2;
         private const float HalfAngle = 0.5f;
-        private const float HybridRaymarchScale = 0.65f;
-        private const float HybridConeScale = 0.55f;
+        private const float MinimumCoreWidth = 0.1f;
+        private const float DefaultCoreWidth = 0.4f;
+        private const float EndOpacity = 0.35f;
+        private static readonly Color WarmSource = new(1f, 0.92f, 0.8f);
+        private static readonly Color CoolEnd = new(0.75f, 0.85f, 1f);
         private const float MinimumCullWeight = 0.01f;
         private const int SeedMask = 1023;
         private const float SeedScale = 0.137f;
@@ -51,10 +56,8 @@ namespace RetroPSX
         [SerializeField, Range(0f, 1f), Tooltip("Shapes the cone toward a square cross-section aligned to the light.")]
         private float faceting;
         [Header("Color")]
-        [SerializeField, Tooltip("Multiplies the Unity Light color at the source.")]
-        private Color sourceTint = Color.white;
-        [SerializeField, Tooltip("Multiplies the Unity Light color at the far end of the axis.")]
-        private Color endTint = Color.white;
+        [SerializeField, Tooltip("Color and opacity along the beam, from the source (left) to the far end (right). Multiplies the Unity Light color in every mode.")]
+        private Gradient colorGradient = CreateDefaultGradient();
         [SerializeField, Tooltip("Uses range-relative density and axial falloff. Disable for the original brightness and falloff.")]
         private bool rangeRelativeDensity;
         [Header("Shadows")]
@@ -63,7 +66,10 @@ namespace RetroPSX
         [Header("Mesh Cone")]
         [SerializeField, Range(0f, MaximumConeIntensity)] private float coneIntensity = 0.35f;
         [SerializeField, Min(0f)] private float coneSourceRadius = 0.08f;
-        [SerializeField, Range(MinimumSides, MaximumSides)] private int coneSides = 12;
+        [SerializeField, Range(MinimumSides, MaximumSides), Tooltip("Facets of the cone. Low counts give the hard-edged polygon beams of PS1 and PS2 games.")]
+        private int coneSides = 12;
+        [SerializeField, Range(MinimumCoreWidth, 1f), Tooltip("Hybrid only. Width of the bright mesh core inside the shadowed raymarched haze, as a share of the cone.")]
+        private float hybridCoreWidth = DefaultCoreWidth;
         [SerializeField, Range(0f, MaximumFalloff)] private float coneAxialFalloff = 1.25f;
         [SerializeField, Range(MinimumCorePower, MaximumCorePower), FormerlySerializedAs("fresnelPower"), Tooltip("How strongly the filled beam concentrates toward its axis.")]
         private float corePower = 1.5f;
@@ -86,6 +92,8 @@ namespace RetroPSX
         [SerializeField, Min(MinimumBlinkRate)] private float blinkRate = 4f;
         [SerializeField, Range(0f, 1f)] private float blinkDuty = 0.75f;
 
+        [NonSerialized] private Color[] bakedGradient;
+        [NonSerialized] private bool gradientDirty = true;
         private Light cachedLight;
         private Mesh coneMesh;
         private bool meshDirty = true;
@@ -106,15 +114,31 @@ namespace RetroPSX
         public RetroVolumetricLightMode Mode => mode;
         internal bool UsesRaymarch => mode == RetroVolumetricLightMode.Raymarch || mode == RetroVolumetricLightMode.Hybrid;
         internal bool UsesMeshCone => (mode == RetroVolumetricLightMode.MeshCone || mode == RetroVolumetricLightMode.Hybrid) && Light != null && Light.type == LightType.Spot;
-        internal float EffectiveRaymarchIntensity => mode == RetroVolumetricLightMode.Hybrid ? intensity * HybridRaymarchScale : intensity;
         public float Intensity => intensity;
+        public Gradient ColorGradient
+        {
+            get => colorGradient;
+            set
+            {
+                colorGradient = value ?? new Gradient();
+                gradientDirty = true;
+            }
+        }
+        internal int GradientVersion { get; private set; }
+        internal Color[] BakedGradient
+        {
+            get
+            {
+                if (gradientDirty || bakedGradient == null)
+                    BakeGradient();
+                return bakedGradient;
+            }
+        }
         public float Density => density;
         public float EdgeSoftness => edgeSoftness;
         public float BeamSharpness => beamSharpness;
         internal bool IsStylizedShaft => stylizedShaft && Light.type == LightType.Spot;
         internal Vector4 ShaftShape => new(radialFalloff, sourceFade, rangeFade, 0f);
-        internal Color SourceTint => sourceTint.linear;
-        internal Color EndTint => endTint.linear;
         internal float Faceting => faceting;
         internal bool RangeRelativeDensity => rangeRelativeDensity;
         public RetroVolumetricShadowMode VolumetricShadows => volumetricShadows;
@@ -144,22 +168,25 @@ namespace RetroPSX
             }
         }
 
-        internal void ApplyMeshCone(MaterialPropertyBlock properties, float fogExtinction)
+        internal void ApplyMeshCone(MaterialPropertyBlock properties, float fogExtinction, float gradientRow)
         {
             Light light = Light;
             Transform cached = light.transform;
-            float scale = mode == RetroVolumetricLightMode.Hybrid ? HybridConeScale : 1f;
-            Color linear = light.color.linear * (light.intensity * coneIntensity * scale);
+            float core = mode == RetroVolumetricLightMode.Hybrid ? hybridCoreWidth : 1f;
+            Color linear = light.color.linear * (light.intensity * coneIntensity);
             Vector3 axis = cached.forward;
+            Vector3 right = cached.right;
             Vector3 position = cached.position;
-            float tangent = Mathf.Tan(light.spotAngle * Mathf.Deg2Rad * HalfAngle);
+            float tangent = Mathf.Tan(light.spotAngle * Mathf.Deg2Rad * HalfAngle) * core;
             properties.SetColor(RetroPSXShaderIDs.MeshLightColor, new Color(linear.r, linear.g, linear.b, density));
             properties.SetVector(RetroPSXShaderIDs.MeshLightFade, new Vector4(corePower, depthFade, cameraFadeDistance, viewAngleFade));
             properties.SetVector(RetroPSXShaderIDs.MeshLightDust, new Vector4(dustStrength, dustScale, dustSpeed, coneAxialFalloff));
             properties.SetVector(RetroPSXShaderIDs.MeshLightFlicker, new Vector4(flicker, flickerRate, blink ? blinkRate : 0f, blinkDuty));
             properties.SetVector(RetroPSXShaderIDs.MeshLightAxis, new Vector4(axis.x, axis.y, axis.z, seed));
             properties.SetVector(RetroPSXShaderIDs.MeshLightPosition, new Vector4(position.x, position.y, position.z, Mathf.Max(MinimumSize, light.range)));
-            properties.SetVector(RetroPSXShaderIDs.MeshLightCone, new Vector4(tangent, coneSourceRadius, edgeSoftness, Mathf.Max(0f, fogExtinction)));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightCone, new Vector4(tangent, coneSourceRadius * core, edgeSoftness, Mathf.Max(0f, fogExtinction)));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightStyle, new Vector4(right.x, right.y, right.z, coneSides));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightGradient, new Vector4(gradientRow, 0f, 0f, 0f));
         }
 
         bool IRetroCullable.TryGetCullSphere(out Vector4 sphere, out float weight)
@@ -183,6 +210,17 @@ namespace RetroPSX
             stylizedShaft = true;
             rangeRelativeDensity = true;
             rangeFade = DefaultRangeFade;
+            colorGradient = CreateDefaultGradient();
+            gradientDirty = true;
+        }
+
+        private static Gradient CreateDefaultGradient()
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(WarmSource, 0f), new GradientColorKey(CoolEnd, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(EndOpacity, 1f) });
+            return gradient;
         }
 
         private void OnEnable()
@@ -222,7 +260,24 @@ namespace RetroPSX
             patternStrength = Mathf.Clamp01(patternStrength);
             blinkRate = Mathf.Max(MinimumBlinkRate, blinkRate);
             blinkDuty = Mathf.Clamp01(blinkDuty);
+            hybridCoreWidth = Mathf.Clamp(hybridCoreWidth, MinimumCoreWidth, 1f);
+            colorGradient ??= new Gradient();
             meshDirty = true;
+            gradientDirty = true;
+        }
+
+        private void BakeGradient()
+        {
+            bakedGradient ??= new Color[RetroBeamGradientAtlas.Samples];
+            int last = RetroBeamGradientAtlas.Samples - 1;
+            for (int index = 0; index <= last; index++)
+            {
+                Color sample = colorGradient.Evaluate(index / (float)last);
+                Color linear = sample.linear;
+                bakedGradient[index] = new Color(linear.r, linear.g, linear.b, sample.a);
+            }
+            gradientDirty = false;
+            GradientVersion++;
         }
 
         private void BuildConeMesh(float length, float spotAngle)
