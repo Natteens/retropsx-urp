@@ -1,3 +1,10 @@
+## [2.2.1](https://github.com/Natteens/retropsx-urp/compare/v2.2.0...v2.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* make raster presets, CRT display and palette selection work ([92ba8ab](https://github.com/Natteens/retropsx-urp/commit/92ba8abbf0189e063bca312abff1537718063177))
+
 # [2.2.0](https://github.com/Natteens/retropsx-urp/compare/v2.1.1...v2.2.0) (2026-12-14)
 
 
