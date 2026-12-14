@@ -1,3 +1,10 @@
+# [2.2.0](https://github.com/Natteens/retropsx-urp/compare/v2.1.1...v2.2.0) (2026-12-14)
+
+
+### Features
+
+* add Retro PSX Editor window, nested profiles and interactive local fog ([8467b5d](https://github.com/Natteens/retropsx-urp/commit/8467b5de792135dd9765bef36af27b29c4edf0f6))
+
 ## [2.1.1](https://github.com/Natteens/retropsx-urp/compare/v2.1.0...v2.1.1) (2026-12-14)
 
 
