@@ -1,3 +1,10 @@
+## [2.2.2](https://github.com/Natteens/retropsx-urp/compare/v2.2.1...v2.2.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* steady 3D fog, configurable CRT, runtime accessibility and responsive beams ([7355efd](https://github.com/Natteens/retropsx-urp/commit/7355efd400e70e45352b0b3ab5d80084ae5adf0f))
+
 ## [2.2.1](https://github.com/Natteens/retropsx-urp/compare/v2.2.0...v2.2.1) (2026-12-14)
 
 
