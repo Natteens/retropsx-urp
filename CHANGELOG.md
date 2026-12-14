@@ -1,3 +1,10 @@
+# [2.3.0](https://github.com/Natteens/retropsx-urp/compare/v2.2.2...v2.3.0) (2026-12-14)
+
+
+### Features
+
+* runtime control of every Retro PSX setting through RetroPSXRuntime ([4154561](https://github.com/Natteens/retropsx-urp/commit/41545616da593ee29df3e059f3e8bf51770040e3))
+
 ## [2.2.2](https://github.com/Natteens/retropsx-urp/compare/v2.2.1...v2.2.2) (2026-12-14)
 
 
