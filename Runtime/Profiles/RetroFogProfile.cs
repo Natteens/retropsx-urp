@@ -64,28 +64,114 @@ namespace RetroPSX
         [SerializeField, Range(MinimumCellSize, MaximumCellSize), Tooltip("Size of one simulation cell in meters. The simulated volume follows the camera.")]
         private float cellSize = 1f;
 
-        public RetroFogMode Mode => mode;
-        public Color Color => color;
-        public float NearDistance => nearDistance;
-        public float FarDistance => farDistance;
-        public int Steps => steps;
-        public float Strength => strength;
-        public bool ApplyToWholeFrame => applyToWholeFrame;
+        public RetroFogMode Mode
+        {
+            get => mode;
+            set { mode = value; OnValidate(); }
+        }
+        public Color Color
+        {
+            get => color;
+            set { color = value; OnValidate(); }
+        }
+        public float NearDistance
+        {
+            get => nearDistance;
+            set { nearDistance = value; OnValidate(); }
+        }
+        public float FarDistance
+        {
+            get => farDistance;
+            set { farDistance = value; OnValidate(); }
+        }
+        public int Steps
+        {
+            get => steps;
+            set { steps = value; OnValidate(); }
+        }
+        public float Strength
+        {
+            get => strength;
+            set { strength = value; OnValidate(); }
+        }
+        public bool ApplyToWholeFrame
+        {
+            get => applyToWholeFrame;
+            set { applyToWholeFrame = value; OnValidate(); }
+        }
         public bool Enabled => mode != RetroFogMode.Off;
         public bool IsVolume => Enabled && applyToWholeFrame;
-        public float Density => density;
-        public float BaseHeight => baseHeight;
-        public float HeightFalloff => heightFalloff;
-        public float SkyCoverage => skyCoverage;
-        public float LightResponse => lightResponse;
+        public float Density
+        {
+            get => density;
+            set { density = value; OnValidate(); }
+        }
+        public float BaseHeight
+        {
+            get => baseHeight;
+            set { baseHeight = value; OnValidate(); }
+        }
+        public float HeightFalloff
+        {
+            get => heightFalloff;
+            set { heightFalloff = value; OnValidate(); }
+        }
+        public float SkyCoverage
+        {
+            get => skyCoverage;
+            set { skyCoverage = value; OnValidate(); }
+        }
+        public float LightResponse
+        {
+            get => lightResponse;
+            set { lightResponse = value; OnValidate(); }
+        }
         public Vector3 WindVelocity => windDirection.sqrMagnitude > 0f ? windDirection.normalized * windSpeed : Vector3.zero;
-        public float Turbulence => turbulence;
-        public float NoiseScale => noiseScale;
-        public float NoiseStrength => noiseStrength;
-        public float MotionReaction => motionReaction;
-        public float ObstacleReaction => obstacleReaction;
-        public float Recovery => recovery;
-        public float CellSize => cellSize;
+        public Vector3 WindDirection
+        {
+            get => windDirection;
+            set => windDirection = value;
+        }
+        public float WindSpeed
+        {
+            get => windSpeed;
+            set { windSpeed = value; OnValidate(); }
+        }
+        public float Turbulence
+        {
+            get => turbulence;
+            set { turbulence = value; OnValidate(); }
+        }
+        public float NoiseScale
+        {
+            get => noiseScale;
+            set { noiseScale = value; OnValidate(); }
+        }
+        public float NoiseStrength
+        {
+            get => noiseStrength;
+            set { noiseStrength = value; OnValidate(); }
+        }
+        public float MotionReaction
+        {
+            get => motionReaction;
+            set { motionReaction = value; OnValidate(); }
+        }
+        public float ObstacleReaction
+        {
+            get => obstacleReaction;
+            set { obstacleReaction = value; OnValidate(); }
+        }
+        public float Recovery
+        {
+            get => recovery;
+            set { recovery = value; OnValidate(); }
+        }
+        public float CellSize
+        {
+            get => cellSize;
+            set { cellSize = value; OnValidate(); }
+        }
 
         private void OnValidate()
         {

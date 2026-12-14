@@ -49,7 +49,7 @@ To set it up by hand:
 - **Palettes:** every palette in the project with a swatch strip; **Use** maps the final image to it.
 - **Create:** a Volumetric Light, Local Fog Volume, or Fog Obstacle at the Scene View pivot, on the `Atmosphere` layer where it applies. Undo removes it.
 
-A game's settings menu can switch effects off at runtime through `RetroPSXAccessibility` (`CRT`, `Scanlines`, `PhosphorMask`, `Curvature`, `Vignette`, `Dither`, `Quantize`, `Reset()`) without editing the profiles.
+Game code drives Retro PSX at runtime through `RetroPSXRuntime`: master switches (`CRT`, `Scanlines`, `PhosphorMask`, `Curvature`, `Vignette`, `Dither`, `Quantize`) and `RetroPSXRuntime.Profile`, an in-memory copy of the active pipeline profile whose every setting can be written. Saved profiles are never modified; `Reset()` goes back to them.
 
 Edits made in the window or in any Inspector repaint the Scene and Game views at once, without moving the mouse, and restart the fog simulation so the change is visible immediately. **Animate Scene View** keeps the Scene View drawing every frame so fog and lights move while you edit.
 

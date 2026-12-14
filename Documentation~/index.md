@@ -221,22 +221,47 @@ Scanlines follow the internal raster rows, so a 240-line image shows 240 lines w
 
 **Retro PSX Editor > Effects > Display** has Scanlines, Phosphor Mask, Curvature and Vignette next to the CRT toggle, plus two presets. **Scanlines Only** keeps a flat picture with scanlines and no mask, curvature, overscan, black border or vignette. **Full CRT** restores the default tube look.
 
-### Runtime settings
+### Runtime control
 
-`RetroPSXAccessibility` lets a game's options menu switch effects off at runtime without touching the profiles. Every switch defaults to `true`, meaning "use the profile":
+`RetroPSXRuntime` is the one entry point for game code. It never modifies saved profiles.
+
+Master switches default to `true`, meaning "use the profile", and suit a settings menu:
 
 ```csharp
-RetroPSXAccessibility.CRT = false;
-RetroPSXAccessibility.Scanlines = false;
-RetroPSXAccessibility.PhosphorMask = false;
-RetroPSXAccessibility.Curvature = false;
-RetroPSXAccessibility.Vignette = false;
-RetroPSXAccessibility.Dither = false;
-RetroPSXAccessibility.Quantize = false;
-RetroPSXAccessibility.Reset();
+RetroPSXRuntime.CRT = false;
+RetroPSXRuntime.Scanlines = false;
+RetroPSXRuntime.PhosphorMask = false;
+RetroPSXRuntime.Curvature = false;
+RetroPSXRuntime.Vignette = false;
+RetroPSXRuntime.Dither = false;
+RetroPSXRuntime.Quantize = false;
 ```
 
-`CRT` skips the display pass. `Curvature` also removes overscan. `Dither` turns off material, final-image, posterize and palette dithering. `Quantize` turns off final-image color precision. The switches are read every frame, allocate nothing, and reset when the domain reloads.
+`CRT` skips the display pass. `Curvature` also removes overscan. `Dither` turns off material, final-image, posterize and palette dithering. `Quantize` turns off final-image color precision.
+
+`RetroPSXRuntime.Profile` is an in-memory copy of the pipeline profile assigned to the Retro PSX renderer feature, made the first time it is read. The renderer uses the copy while it exists, so every setting of every sub-profile can be changed from script:
+
+```csharp
+RetroColorProfile color = RetroPSXRuntime.Profile.Color;
+color.Palette = nightPalette;
+color.PaletteEnabled = true;
+color.MaterialDither = RetroDitherMode.Bayer4x4;
+color.QuantizeFinalImage = true;
+color.Mode = RetroColorMode.Custom;
+color.CustomBits = new Vector3Int(4, 4, 4);
+
+RetroDisplayProfile display = RetroPSXRuntime.Profile.Display;
+display.Enabled = true;
+display.Scanlines = 0.7f;
+display.Curvature = 0f;
+
+RetroPSXRuntime.Profile.Fog.Density = 0.12f;
+RetroPSXRuntime.Profile.Volumetrics.SunShafts = 0.4f;
+RetroPSXRuntime.Profile.Geometry.SnapStrength = 0.5f;
+RetroPSXRuntime.Profile.Raster.InternalHeight = 480;
+```
+
+Setters clamp to the same ranges as the Inspector. `RestoreProfile()` drops the copy and renders the saved profile again; `Reset()` also restores the switches. `Use(profile)` picks which pipeline profile the copy is made from when a project switches renderers. Switches and the copy allocate nothing per frame and reset when the domain reloads.
 
 ## Texture import
 

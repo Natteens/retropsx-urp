@@ -10,7 +10,15 @@ namespace RetroPSX
         [SerializeField, Range(0, 3), Tooltip("Packed local volumetric-light index for the current camera. Indexing is camera-dependent because lights are frustum-culled.")]
         private int volumetricLightIndex;
 
-        public RetroDebugMode Mode => mode;
-        public int VolumetricLightIndex => volumetricLightIndex;
+        public RetroDebugMode Mode
+        {
+            get => mode;
+            set => mode = value;
+        }
+        public int VolumetricLightIndex
+        {
+            get => volumetricLightIndex;
+            set => volumetricLightIndex = value;
+        }
     }
 }

@@ -33,27 +33,104 @@ namespace RetroPSX
         [SerializeField] private RetroDitherMode paletteDither = RetroDitherMode.Off;
         [SerializeField, Range(0f, 1f)] private float paletteDitherStrength = 1f;
 
-        public RetroColorMode Mode => mode;
+        public RetroColorMode Mode
+        {
+            get => mode;
+            set { mode = value; OnValidate(); }
+        }
         public Vector3Int Bits => RetroPSXMath.ColorBits(mode, customBits);
-        public RetroDitherMode MaterialDither => materialDither;
-        public float MaterialDitherStrength => materialDitherStrength;
-        public bool QuantizeFinalImage => quantizeFinalImage;
-        public RetroDitherMode FinalImageDither => finalImageDither;
-        public float FinalImageDitherStrength => finalImageDitherStrength;
-        public Texture2D CustomPattern => customPattern;
-        public Texture2D BlueNoise => blueNoise;
+        public Vector3Int CustomBits
+        {
+            get => customBits;
+            set { customBits = value; OnValidate(); }
+        }
+        public RetroDitherMode MaterialDither
+        {
+            get => materialDither;
+            set { materialDither = value; OnValidate(); }
+        }
+        public float MaterialDitherStrength
+        {
+            get => materialDitherStrength;
+            set { materialDitherStrength = value; OnValidate(); }
+        }
+        public bool QuantizeFinalImage
+        {
+            get => quantizeFinalImage;
+            set { quantizeFinalImage = value; OnValidate(); }
+        }
+        public RetroDitherMode FinalImageDither
+        {
+            get => finalImageDither;
+            set { finalImageDither = value; OnValidate(); }
+        }
+        public float FinalImageDitherStrength
+        {
+            get => finalImageDitherStrength;
+            set { finalImageDitherStrength = value; OnValidate(); }
+        }
+        public Texture2D CustomPattern
+        {
+            get => customPattern;
+            set { customPattern = value; OnValidate(); }
+        }
+        public Texture2D BlueNoise
+        {
+            get => blueNoise;
+            set { blueNoise = value; OnValidate(); }
+        }
         public static Texture2D DefaultBlueNoise => RetroPSXShaderResources.Instance != null ? RetroPSXShaderResources.Instance.DefaultBlueNoise : null;
         public Texture2D EffectiveBlueNoise => blueNoise != null ? blueNoise : DefaultBlueNoise;
-        public RetroPosterizeMode PosterizeMode => posterizeMode;
-        public int PosterizeLevels => Mathf.Clamp(posterizeLevels, MinPosterizeLevels, MaxPosterizeLevels);
-        public float PosterizeStrength => Mathf.Clamp01(posterizeStrength);
-        public RetroDitherMode PosterizeDither => posterizeDither;
-        public float PosterizeDitherStrength => Mathf.Clamp01(posterizeDitherStrength);
-        public bool PaletteEnabled => paletteEnabled;
-        public RetroPaletteProfile Palette => palette;
-        public float PaletteStrength => Mathf.Clamp01(paletteStrength);
-        public RetroDitherMode PaletteDither => paletteDither;
-        public float PaletteDitherStrength => Mathf.Clamp01(paletteDitherStrength);
+        public RetroPosterizeMode PosterizeMode
+        {
+            get => posterizeMode;
+            set { posterizeMode = value; OnValidate(); }
+        }
+        public int PosterizeLevels
+        {
+            get => Mathf.Clamp(posterizeLevels, MinPosterizeLevels, MaxPosterizeLevels);
+            set { posterizeLevels = value; OnValidate(); }
+        }
+        public float PosterizeStrength
+        {
+            get => Mathf.Clamp01(posterizeStrength);
+            set { posterizeStrength = value; OnValidate(); }
+        }
+        public RetroDitherMode PosterizeDither
+        {
+            get => posterizeDither;
+            set { posterizeDither = value; OnValidate(); }
+        }
+        public float PosterizeDitherStrength
+        {
+            get => Mathf.Clamp01(posterizeDitherStrength);
+            set { posterizeDitherStrength = value; OnValidate(); }
+        }
+        public bool PaletteEnabled
+        {
+            get => paletteEnabled;
+            set { paletteEnabled = value; OnValidate(); }
+        }
+        public RetroPaletteProfile Palette
+        {
+            get => palette;
+            set { palette = value; OnValidate(); }
+        }
+        public float PaletteStrength
+        {
+            get => Mathf.Clamp01(paletteStrength);
+            set { paletteStrength = value; OnValidate(); }
+        }
+        public RetroDitherMode PaletteDither
+        {
+            get => paletteDither;
+            set { paletteDither = value; OnValidate(); }
+        }
+        public float PaletteDitherStrength
+        {
+            get => Mathf.Clamp01(paletteDitherStrength);
+            set { paletteDitherStrength = value; OnValidate(); }
+        }
 
         public bool FinalImagePrecisionActive => quantizeFinalImage && mode != RetroColorMode.Off;
         public bool PosterizeActive => posterizeMode != RetroPosterizeMode.Off && PosterizeStrength > 0f;
@@ -62,7 +139,7 @@ namespace RetroPSX
 
         public RetroDitherMode EffectiveDither(RetroDitherMode requested)
         {
-            if (!RetroPSXAccessibility.Dither)
+            if (!RetroPSXRuntime.Dither)
                 return RetroDitherMode.Off;
             if (requested == RetroDitherMode.Custom && customPattern == null)
                 return RetroDitherMode.Off;

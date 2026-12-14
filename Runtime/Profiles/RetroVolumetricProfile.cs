@@ -65,29 +65,127 @@ namespace RetroPSX
         [SerializeField, Range(MinimumEdgeSharpness, MaximumEdgeSharpness), Tooltip("How strictly a volumetric sample must lie on the pixel's surface during reconstruction, including Pixelated.")]
         private float depthEdgeSharpness = 4f;
 
-        public bool Enabled => enabled;
-        public RetroVolumetricQuality Quality => quality;
-        public float MaxDistance => maxDistance;
-        public float Density => density;
-        public float BaseHeight => baseHeight;
-        public float HeightFalloff => heightFalloff;
-        public float Extinction => extinction;
-        public float Scattering => scattering;
-        public float Anisotropy => anisotropy;
-        public Color Ambient => ambient;
-        public float AmbientInShadow => ambientInShadow;
-        public float DirectionalContribution => directionalContribution;
-        public float RayDither => rayDither;
-        public LayerMask LightLayers => lightLayers;
-        public int MaximumLocalLights => maximumLocalLights;
-        internal bool Pixelated => pixelated;
-        internal bool StylizedDirectional => stylizedDirectional;
-        internal float DirectionalContrast => directionalContrast;
-        internal float SunShafts => sunShafts;
-        internal float NearFade => nearFade;
+        public bool Enabled
+        {
+            get => enabled;
+            set { enabled = value; OnValidate(); }
+        }
+        public RetroVolumetricQuality Quality
+        {
+            get => quality;
+            set { quality = value; OnValidate(); }
+        }
+        public float MaxDistance
+        {
+            get => maxDistance;
+            set { maxDistance = value; OnValidate(); }
+        }
+        public float Density
+        {
+            get => density;
+            set { density = value; OnValidate(); }
+        }
+        public float BaseHeight
+        {
+            get => baseHeight;
+            set { baseHeight = value; OnValidate(); }
+        }
+        public float HeightFalloff
+        {
+            get => heightFalloff;
+            set { heightFalloff = value; OnValidate(); }
+        }
+        public float Extinction
+        {
+            get => extinction;
+            set { extinction = value; OnValidate(); }
+        }
+        public float Scattering
+        {
+            get => scattering;
+            set { scattering = value; OnValidate(); }
+        }
+        public float Anisotropy
+        {
+            get => anisotropy;
+            set { anisotropy = value; OnValidate(); }
+        }
+        public Color Ambient
+        {
+            get => ambient;
+            set { ambient = value; OnValidate(); }
+        }
+        public float AmbientInShadow
+        {
+            get => ambientInShadow;
+            set { ambientInShadow = value; OnValidate(); }
+        }
+        public float DirectionalContribution
+        {
+            get => directionalContribution;
+            set { directionalContribution = value; OnValidate(); }
+        }
+        public float RayDither
+        {
+            get => rayDither;
+            set { rayDither = value; OnValidate(); }
+        }
+        public LayerMask LightLayers
+        {
+            get => lightLayers;
+            set { lightLayers = value; OnValidate(); }
+        }
+        public int MaximumLocalLights
+        {
+            get => maximumLocalLights;
+            set { maximumLocalLights = value; OnValidate(); }
+        }
+        public int ResolutionDivisor
+        {
+            get => resolutionDivisor;
+            set { resolutionDivisor = value; OnValidate(); }
+        }
+        public int RaySteps
+        {
+            get => raySteps;
+            set { raySteps = value; OnValidate(); }
+        }
+        public bool Pixelated
+        {
+            get => pixelated;
+            set { pixelated = value; OnValidate(); }
+        }
+        public bool StylizedDirectional
+        {
+            get => stylizedDirectional;
+            set { stylizedDirectional = value; OnValidate(); }
+        }
+        public float DirectionalContrast
+        {
+            get => directionalContrast;
+            set { directionalContrast = value; OnValidate(); }
+        }
+        public float SunShafts
+        {
+            get => sunShafts;
+            set { sunShafts = value; OnValidate(); }
+        }
+        public float NearFade
+        {
+            get => nearFade;
+            set { nearFade = value; OnValidate(); }
+        }
         internal Color DirectionalTint => directionalTint.linear;
-        public float GeometryDepthBias => geometryDepthBias;
-        public float DepthEdgeSharpness => depthEdgeSharpness;
+        public float GeometryDepthBias
+        {
+            get => geometryDepthBias;
+            set { geometryDepthBias = value; OnValidate(); }
+        }
+        public float DepthEdgeSharpness
+        {
+            get => depthEdgeSharpness;
+            set { depthEdgeSharpness = value; OnValidate(); }
+        }
 
         public void GetQuality(out int divisor, out int steps)
         {

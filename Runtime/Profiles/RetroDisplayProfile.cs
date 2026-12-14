@@ -26,19 +26,75 @@ namespace RetroPSX
         [SerializeField] private bool interlacing;
         [SerializeField, Range(0f, 1f)] private float pixelBloom = 0.05f;
 
-        public bool Enabled => enabled;
-        public float Scanlines => scanlines;
-        public float MaskStrength => maskStrength;
-        public RetroCRTMaskMode MaskMode => maskMode;
-        public float Curvature => curvature;
-        public float Overscan => overscan;
-        public float Vignette => vignette;
-        public float HorizontalBleed => horizontalBleed;
-        public float ChromaBleed => chromaBleed;
-        public float ChromaticMisalignment => chromaticMisalignment;
-        public float SignalNoise => signalNoise;
-        public float Brightness => brightness;
-        public bool Interlacing => interlacing;
-        public float PixelBloom => pixelBloom;
+        public bool Enabled
+        {
+            get => enabled;
+            set => enabled = value;
+        }
+        public float Scanlines
+        {
+            get => scanlines;
+            set => scanlines = value;
+        }
+        public float MaskStrength
+        {
+            get => maskStrength;
+            set => maskStrength = value;
+        }
+        public RetroCRTMaskMode MaskMode
+        {
+            get => maskMode;
+            set => maskMode = value;
+        }
+        public float Curvature
+        {
+            get => curvature;
+            set => curvature = value;
+        }
+        public float Overscan
+        {
+            get => overscan;
+            set => overscan = value;
+        }
+        public float Vignette
+        {
+            get => vignette;
+            set => vignette = value;
+        }
+        public float HorizontalBleed
+        {
+            get => horizontalBleed;
+            set => horizontalBleed = value;
+        }
+        public float ChromaBleed
+        {
+            get => chromaBleed;
+            set => chromaBleed = value;
+        }
+        public float ChromaticMisalignment
+        {
+            get => chromaticMisalignment;
+            set => chromaticMisalignment = value;
+        }
+        public float SignalNoise
+        {
+            get => signalNoise;
+            set => signalNoise = value;
+        }
+        public float Brightness
+        {
+            get => brightness;
+            set => brightness = value;
+        }
+        public bool Interlacing
+        {
+            get => interlacing;
+            set => interlacing = value;
+        }
+        public float PixelBloom
+        {
+            get => pixelBloom;
+            set => pixelBloom = value;
+        }
     }
 }

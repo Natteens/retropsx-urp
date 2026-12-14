@@ -64,6 +64,7 @@ namespace RetroPSX.Rendering
             if (setupPass == null || resetPass == null)
                 return;
 
+            RetroPSXPipelineProfile profile = RetroPSXRuntime.Resolve(this.profile);
             bool overlay = renderingData.cameraData.renderType == CameraRenderType.Overlay;
             bool profileReady = profile != null && profile.Enabled && profile.IsComplete;
             RetroCameraPolicy policy = profileReady

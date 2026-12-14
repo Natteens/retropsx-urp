@@ -14,13 +14,41 @@ namespace RetroPSX
         [SerializeField] private RetroPresentationMode presentation = RetroPresentationMode.Stretch;
         [SerializeField] private Color letterboxColor = Color.black;
 
-        public RetroRasterMode Mode => mode;
-        public RetroResolutionPreset Preset => preset;
-        public Vector2Int CustomResolution => customResolution;
-        public int InternalHeight => internalHeight;
-        public float ScaleFactor => scaleFactor;
-        public RetroPresentationMode Presentation => presentation;
-        public Color LetterboxColor => letterboxColor;
+        public RetroRasterMode Mode
+        {
+            get => mode;
+            set { mode = value; OnValidate(); }
+        }
+        public RetroResolutionPreset Preset
+        {
+            get => preset;
+            set { preset = value; OnValidate(); }
+        }
+        public Vector2Int CustomResolution
+        {
+            get => customResolution;
+            set { customResolution = value; OnValidate(); }
+        }
+        public int InternalHeight
+        {
+            get => internalHeight;
+            set { internalHeight = value; OnValidate(); }
+        }
+        public float ScaleFactor
+        {
+            get => scaleFactor;
+            set { scaleFactor = value; OnValidate(); }
+        }
+        public RetroPresentationMode Presentation
+        {
+            get => presentation;
+            set { presentation = value; OnValidate(); }
+        }
+        public Color LetterboxColor
+        {
+            get => letterboxColor;
+            set { letterboxColor = value; OnValidate(); }
+        }
 
         public RetroRasterContext BuildContext(int sourceWidth, int sourceHeight)
         {
