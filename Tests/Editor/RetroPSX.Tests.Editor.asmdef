@@ -1,7 +1,7 @@
 {
   "name": "RetroPSX.Tests.Editor",
   "rootNamespace": "RetroPSX.Tests",
-  "references": ["RetroPSX.Runtime", "RetroPSX.Editor"],
+  "references": ["RetroPSX.Runtime", "RetroPSX.Editor", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

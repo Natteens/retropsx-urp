@@ -64,6 +64,11 @@ float RetroPSX_Fbm3(float3 p)
     return sum / total;
 }
 
+float RetroPSX_InterleavedGradient(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+
 float RetroPSX_PSXRayOffset(int2 pixel)
 {
     int2 cell = pixel & (RETROPSX_PSX_MATRIX_SIZE - 1);

@@ -19,6 +19,7 @@ namespace RetroPSX
         private const float MinimumEdgeSharpness = 0.25f;
         private const float MaximumEdgeSharpness = 16f;
         private const int DefaultLocalLights = 8;
+        private const float DefaultRayDither = 0.35f;
 
         [SerializeField] private bool enabled;
         [Header("Sampling")]
@@ -27,10 +28,8 @@ namespace RetroPSX
         [SerializeField, Range(MinimumRaySteps, MaximumRaySteps)] private int raySteps = 28;
         [SerializeField, Tooltip("Keeps the volumetric texels crisp. Resolution is set by Quality or the Custom divisor.")]
         private bool pixelated;
-        [SerializeField, Range(0f, 1f), Tooltip("Ordered PSX Bayer offset of every ray. Turns step aliasing into a fine retro grain instead of hard bands.")]
-        private float rayDither = 1f;
-        [SerializeField, Tooltip("Cycles the Bayer offset every frame so the grain averages out over time.")]
-        private bool temporalDither = true;
+        [SerializeField, Range(0f, 1f), Tooltip("Static interleaved-gradient offset of every ray. Breaks step banding with a fixed, non-flickering grain. Zero samples the exact step centers.")]
+        private float rayDither = DefaultRayDither;
         [Header("Atmosphere")]
         [SerializeField, Min(MinimumDistance)] private float maxDistance = 40f;
         [SerializeField, Range(0f, MaximumDensity)] private float density = 0.045f;
@@ -78,7 +77,6 @@ namespace RetroPSX
         public float AmbientInShadow => ambientInShadow;
         public float DirectionalContribution => directionalContribution;
         public float RayDither => rayDither;
-        public bool TemporalDither => temporalDither;
         public LayerMask LightLayers => lightLayers;
         public int MaximumLocalLights => maximumLocalLights;
         internal bool Pixelated => pixelated;

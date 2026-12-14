@@ -97,11 +97,11 @@ For Native world-space UI, choose a free project layer in `RetroUIProfile`, excl
 
 ## Volumetrics & 3D Fog
 
-`RetroPSXAtmospherePass` runs in HDR before the canonical resolve so quantization and dithering happen once on the final composed frame:
+`RetroPSXAtmospherePass` runs in HDR at `BeforeRenderingPostProcessing`, after opaques, transparents and transparent-queue decals, and before the canonical resolve, so decals receive fog and quantization and dithering happen once on the final composed frame. Ray offsets are static (no temporal cycling), so the atmosphere never flickers without TAA:
 
 - **3D Fog Simulation (`RetroFogSimulation` + `RetroPSXFog3D.compute`):** `64×32×64` ping-pong 3D volume with wind advection, turbulence, height falloff, 3D noise, and dynamic `RetroFogObstacle` interaction (spheres or oriented boxes that block global fog and/or light, plus motion wake/swirl).
-- **Local Fog Volumes (`RetroLocalFogVolume`):** positionable 3D fog boxes with animated 3D noise, soft box edge falloff, depth fade at geometry intersections, and ordered PSX dither. Collected, frustum-culled, and sorted via Burst-compiled C# Jobs with `0 B` GC per frame.
-- **Unified `RetroVolumetricLight`:** single component supporting `Raymarch`, `MeshCone`, and `Hybrid` modes, automatically reading `Color`, `Intensity`, `Range`, and `SpotAngle` from the attached `Light` with optional Fresnel/depth/view-angle fades, animated dust, flicker, blink, and `RetroVolumetricPattern` projections.
+- **Local Fog Volumes (`RetroLocalFogVolume`):** positionable 3D fog boxes marched over their exact ray/box intersection with domain-warped animated FBM billows, eroded soft box edges, a `Surface Fade` at floors and walls, and lighting from the sun, ambient and local volumetric lights. Collected, frustum-culled, and sorted via Burst-compiled C# Jobs with `0 B` GC per frame.
+- **Unified `RetroVolumetricLight`:** single component supporting `Raymarch`, `MeshCone`, and `Hybrid` modes, automatically reading `Color`, `Intensity`, `Range`, and `SpotAngle` from the attached `Light`. Mesh Cone beams are filled analytic volumes clipped by scene depth (core, edge, depth, camera and view-angle fades, dust, flicker, blink), and every collected light also lights the fog.
 - **God Rays & Local Light Culling:** Burst-compiled `RetroLightCullJob` performs frustum culling, layer filtering (`LightLayers`), and relevance sorting into structured `GraphicsBuffer`s with `0 B` GC per frame.
 
 This is a modern extension rather than an original PlayStation GPU feature.

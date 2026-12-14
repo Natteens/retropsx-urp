@@ -33,13 +33,13 @@ namespace RetroPSX.Rendering
     {
         internal const int PatternSlots = 4;
         internal const int LocalFogVolumeCapacity = 16;
-        private const int TemporalFrames = 16;
         private const float PointLight = 0f;
         private const float SpotLight = 1f;
         private const float ShaftLight = 2f;
         private const float NoPatternSlot = -1f;
         private const float NoShadow = -1f;
         private const float HalfAngle = 0.5f;
+        private const float BeamEnabled = 1f;
         private static readonly Vector4 DefaultPatternTransform = new(1f, 1f, 0f, 0f);
         private static readonly Vector4 DefaultPatternParams = new(0f, 1f, 0.5f, 0.1f);
         private static readonly int CameraDepthTexture = Shader.PropertyToID("_CameraDepthTexture");
@@ -127,9 +127,7 @@ namespace RetroPSX.Rendering
                 volume.LightLayers,
                 volume.MaximumLocalLights,
                 visibleLights);
-
-            if (meshLightMaterial != null && collectedLights > 0)
-                AddMeshLights(renderGraph, collectedLights, source);
+            bool meshLights = meshLightMaterial != null && collectedLights > 0;
 
             bool volumetrics = volume.Enabled && volumetricMaterial != null && compositeMaterial != null;
             bool fogVolume = profile.Fog.IsVolume && volumetricMaterial != null && compositeMaterial != null;
@@ -142,7 +140,11 @@ namespace RetroPSX.Rendering
                     visibleFogVolumes)
                 : 0;
             if (!volumetrics && !fogVolume && collectedFogVolumes == 0)
+            {
+                if (meshLights)
+                    AddMeshLights(renderGraph, collectedLights, source);
                 return;
+            }
 
             TextureHandle fogField = fogVolume ? AddFogSimulation(renderGraph, cameraData) : TextureHandle.nullHandle;
             UniversalLightData lights = frameData.Get<UniversalLightData>();
@@ -193,6 +195,8 @@ namespace RetroPSX.Rendering
             compositeMaterial.SetFloat(RetroPSXShaderIDs.PreserveAlpha, preserveAlpha ? 1f : 0f);
             RetroPSXBlit.Add(renderGraph, "RetroPSX / Atmosphere Composite", source, composite, compositeMaterial,
                 volumeTexture, depth, TextureHandle.nullHandle, TextureHandle.nullHandle, false);
+            if (meshLights)
+                AddMeshLights(renderGraph, collectedLights, composite);
 
             if (cameraData.resolveFinalTarget)
                 resources.cameraColor = composite;
@@ -209,9 +213,10 @@ namespace RetroPSX.Rendering
                 RetroVolumetricLight light = visibleLights[index];
                 if (light == null || !light.UsesMeshCone)
                     continue;
+                Transform cached = light.transform;
                 meshLightMeshes[count] = light.ConeMesh;
-                meshLightMatrices[count] = light.transform.localToWorldMatrix;
-                light.ApplyMeshCone(meshLightProperties[count]);
+                meshLightMatrices[count] = Matrix4x4.TRS(cached.position, cached.rotation, Vector3.one);
+                light.ApplyMeshCone(meshLightProperties[count], FogExtinctionAt(cached.position.y));
                 count++;
             }
             if (count == 0)
@@ -231,6 +236,14 @@ namespace RetroPSX.Rendering
                 for (int index = 0; index < pass.Count; index++)
                     context.cmd.DrawMesh(pass.Meshes[index], pass.Matrices[index], pass.Material, 0, 0, pass.Properties[index]);
             });
+        }
+
+        private float FogExtinctionAt(float height)
+        {
+            RetroFogProfile fogProfile = profile.Fog;
+            if (!fogProfile.IsVolume)
+                return 0f;
+            return fogProfile.Density * fogProfile.Strength * Mathf.Exp(-fogProfile.HeightFalloff * Mathf.Max(0f, height - fogProfile.BaseHeight));
         }
 
         private TextureHandle AddFogSimulation(RenderGraph renderGraph, UniversalCameraData cameraData)
@@ -294,16 +307,11 @@ namespace RetroPSX.Rendering
             bool directionalSun = lights.mainLightIndex >= 0 && lights.visibleLights[lights.mainLightIndex].lightType == LightType.Directional;
             bool stylizedSun = volumetrics && volume.StylizedDirectional && density > 0f && directional > 0f && directionalSun;
             float rayLength = Mathf.Max(volumetrics ? volume.MaxDistance : 0f, fogVolume ? fogProfile.FarDistance : 0f);
-            int frame = volume.TemporalDither ? Time.frameCount % TemporalFrames : 0;
 
             Vector3 cameraPosition = camera.transform.position;
             float time = Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
             for (int index = 0; index < collectedFogVolumes; index++)
-            {
-                RetroLocalFogVolumeData packed = visibleFogVolumes[index].Pack(time);
-                localFogData[index] = packed;
-                rayLength = Mathf.Max(rayLength, Vector3.Distance(cameraPosition, packed.PositionRadius) + packed.PositionRadius.w);
-            }
+                localFogData[index] = visibleFogVolumes[index].Pack(time);
             if (collectedFogVolumes > 0)
                 localFogBuffer.SetData(localFogData, 0, 0, collectedFogVolumes);
             volumetricMaterial.SetBuffer(RetroPSXShaderIDs.LocalFogVolumes, localFogBuffer);
@@ -319,11 +327,11 @@ namespace RetroPSX.Rendering
                 for (int index = 0; index < collectedLights; index++)
                 {
                     RetroVolumetricLight volumeLight = visibleLights[index];
-                    if (volumeLight == null || !volumeLight.UsesRaymarch)
+                    if (volumeLight == null)
                         continue;
                     RetroVolumetricLightData data = Pack(volumeLight, lights, ref usedSlots);
                     lightData[raymarchCount++] = data;
-                    if (data.Parameters.x >= ShaftLight)
+                    if (data.Parameters.x >= ShaftLight && volumeLight.UsesRaymarch)
                         reconstructionDepth = Mathf.Max(reconstructionDepth,
                             Vector3.Distance(cameraPosition, data.PositionRange) + data.PositionRange.w);
                 }
@@ -338,7 +346,7 @@ namespace RetroPSX.Rendering
             rayLength = Mathf.Max(rayLength, reconstructionDepth);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams0, new Vector4(density, volume.MaxDistance, volume.BaseHeight, volume.HeightFalloff));
             volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams1, new Vector4(volume.Extinction, volume.Scattering, volume.Anisotropy, directional));
-            volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams2, new Vector4(steps, volume.RayDither, frame, volume.NearFade));
+            volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams2, new Vector4(steps, volume.RayDither, 0f, volume.NearFade));
             volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeParams3, new Vector4(volume.GeometryDepthBias, volume.DepthEdgeSharpness, profile.Debug.VolumetricLightIndex, rayLength));
             volumetricMaterial.SetVector(RetroPSXShaderIDs.SunParams, new Vector4(
                 stylizedSun ? 1f : 0f, volume.DirectionalContrast, shadowCascades, volumetrics && directionalSun ? volume.SunShafts : 0f));
@@ -387,14 +395,16 @@ namespace RetroPSX.Rendering
                 PatternParams = DefaultPatternParams,
                 PatternExtra = new Vector4(0f, 0f, volume.Blink ? volume.BlinkRate : 0f, volume.BlinkDuty),
                 Stylization = new Vector4(volume.BeamSharpness, volume.PatternStrength, shadowIndex, usesShadows ? 1f : 0f),
-                EndTint = new Vector4(1f, 1f, 1f, slot)
+                EndTint = new Vector4(1f, 1f, 1f, slot),
+                ShaftShape = new Vector4(0f, 0f, 0f, volume.UsesRaymarch ? BeamEnabled : 0f)
             };
             if (shaft)
             {
                 Vector3 right = transform.right;
                 Color sourceTint = volume.SourceTint;
                 Color endTint = volume.EndTint;
-                data.ShaftShape = volume.ShaftShape;
+                Vector4 shape = volume.ShaftShape;
+                data.ShaftShape = new Vector4(shape.x, shape.y, shape.z, volume.UsesRaymarch ? BeamEnabled : 0f);
                 data.Right = new Vector4(right.x, right.y, right.z, volume.Faceting);
                 data.SourceTint = new Vector4(sourceTint.r, sourceTint.g, sourceTint.b, volume.RangeRelativeDensity ? 1f : 0f);
                 data.EndTint = new Vector4(endTint.r, endTint.g, endTint.b, slot);

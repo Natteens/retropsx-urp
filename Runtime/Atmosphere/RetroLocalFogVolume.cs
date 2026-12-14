@@ -28,6 +28,7 @@ namespace RetroPSX
         private const float MaximumLightResponse = 2f;
         private const float Half = 0.5f;
         private const float MinimumColorWeight = 0.01f;
+        private const float DefaultSurfaceFade = 0.75f;
 
         [SerializeField] private Color color = new(0.62f, 0.65f, 0.68f, 1f);
         [SerializeField, Range(0f, MaximumDensity)] private float density = 0.35f;
@@ -35,10 +36,15 @@ namespace RetroPSX
         [SerializeField] private Vector3 size = new(6f, 3f, 6f);
         [SerializeField, Range(MinimumEdgeFalloff, 1f)] private float edgeFalloff = 0.3f;
         [SerializeField, Range(0f, MaximumHeightFalloff)] private float heightFalloff = 0.25f;
+        [SerializeField, Min(0f), Tooltip("Distance over which the fog thins where it meets floors and walls, so it never shows a hard intersection line.")]
+        private float surfaceFade = DefaultSurfaceFade;
         [Header("Noise")]
-        [SerializeField, Range(MinimumNoiseScale, MaximumNoiseScale)] private float noiseScale = 0.35f;
-        [SerializeField, Range(0f, 1f)] private float noiseStrength = 0.65f;
-        [SerializeField] private Vector3 scrollVelocity = new(0.25f, 0.05f, 0.15f);
+        [SerializeField, Range(MinimumNoiseScale, MaximumNoiseScale), Tooltip("Size of the billows. Lower values make larger, softer clouds.")]
+        private float noiseScale = 0.35f;
+        [SerializeField, Range(0f, 1f), Tooltip("Contrast of the billows. Also erodes the box edges into an organic outline.")]
+        private float noiseStrength = 0.65f;
+        [SerializeField, Tooltip("World drift of the billows in meters per second.")]
+        private Vector3 scrollVelocity = new(0.25f, 0.05f, 0.15f);
         [Header("Lighting")]
         [SerializeField, Range(0f, MaximumLightResponse)] private float lightResponse = 0.5f;
 
@@ -48,6 +54,7 @@ namespace RetroPSX
         public Vector3 Size => size;
         public float EdgeFalloff => edgeFalloff;
         public float HeightFalloff => heightFalloff;
+        public float SurfaceFade => surfaceFade;
         public float NoiseScale => noiseScale;
         public float NoiseStrength => noiseStrength;
         public Vector3 ScrollVelocity => scrollVelocity;
@@ -73,7 +80,7 @@ namespace RetroPSX
                 Rotation = new Vector4(rotation.x, rotation.y, rotation.z, rotation.w),
                 ColorEdge = new Vector4(linear.r, linear.g, linear.b, edgeFalloff),
                 NoiseParams = new Vector4(noiseScale, noiseStrength, heightFalloff, lightResponse),
-                ScrollTime = new Vector4(scroll.x, scroll.y, scroll.z, 0f)
+                ScrollTime = new Vector4(scroll.x, scroll.y, scroll.z, surfaceFade)
             };
         }
 
@@ -102,6 +109,7 @@ namespace RetroPSX
             density = Mathf.Clamp(density, 0f, MaximumDensity);
             edgeFalloff = Mathf.Clamp(edgeFalloff, MinimumEdgeFalloff, 1f);
             heightFalloff = Mathf.Clamp(heightFalloff, 0f, MaximumHeightFalloff);
+            surfaceFade = Mathf.Max(0f, surfaceFade);
             noiseScale = Mathf.Clamp(noiseScale, MinimumNoiseScale, MaximumNoiseScale);
             noiseStrength = Mathf.Clamp01(noiseStrength);
             lightResponse = Mathf.Clamp(lightResponse, 0f, MaximumLightResponse);

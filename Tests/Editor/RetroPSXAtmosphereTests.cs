@@ -8,6 +8,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace RetroPSX.Tests
@@ -17,6 +18,10 @@ namespace RetroPSX.Tests
         private const int CharacterLayer = 8;
         private const int WarmupCalls = 4;
         private const int MeasuredCalls = 64;
+        private const float FogExtinction = 0.04f;
+        private const int CapVertices = 2;
+        private const float CoverageTolerance = 1e-3f;
+        private const float HalfAngle = 0.5f;
 
         private readonly List<Object> created = new();
 
@@ -214,13 +219,64 @@ namespace RetroPSX.Tests
             Assert.That(cone.vertexCount, Is.GreaterThan(0));
 
             var properties = new MaterialPropertyBlock();
-            volume.ApplyMeshCone(properties);
+            volume.ApplyMeshCone(properties, FogExtinction);
             Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightFade).x, Is.GreaterThan(0f));
+            Assert.That(properties.GetVector(RetroPSXShaderIDs.MeshLightPosition).w, Is.EqualTo(light.range).Within(1e-4f));
+            Vector4 shape = properties.GetVector(RetroPSXShaderIDs.MeshLightCone);
+            Assert.That(shape.x, Is.EqualTo(Mathf.Tan(light.spotAngle * HalfAngle * Mathf.Deg2Rad)).Within(1e-4f));
+            Assert.That(shape.w, Is.EqualTo(FogExtinction).Within(1e-6f));
 
             serialized.FindProperty("mode").enumValueIndex = (int)RetroVolumetricLightMode.MeshCone;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(volume.UsesRaymarch, Is.False);
             Assert.That(volume.UsesMeshCone, Is.True);
+        }
+
+        [Test]
+        public void AtmosphereRunsAfterTransparentDecalsAndBeforeTheCanonicalResolve()
+        {
+            Assert.That(RetroPSXRendererFeature.AtmosphereEvent, Is.GreaterThan(RenderPassEvent.AfterRenderingTransparents),
+                "Transparent-queue decals must be drawn before the fog so they are attenuated by it.");
+            Assert.That(RetroPSXRendererFeature.AtmosphereEvent, Is.LessThan(RenderPassEvent.AfterRenderingPostProcessing));
+            Assert.That(RetroPSXRendererFeature.AtmosphereEvent, Is.LessThan(RetroPSXRendererFeature.PostEvent));
+        }
+
+        [Test]
+        public void MeshConeIsAClosedVolumeThatCoversTheWholeBeam()
+        {
+            var lightObject = Track(new GameObject("RetroPSX Cone Coverage Test"));
+            Light light = lightObject.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.range = 8f;
+            light.spotAngle = 55f;
+            RetroVolumetricLight volume = lightObject.AddComponent<RetroVolumetricLight>();
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("mode").enumValueIndex = (int)RetroVolumetricLightMode.MeshCone;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            int sides = serialized.FindProperty("coneSides").intValue;
+            float sourceRadius = serialized.FindProperty("coneSourceRadius").floatValue;
+
+            Mesh cone = volume.ConeMesh;
+            Assert.That(cone.vertexCount, Is.EqualTo((sides + 1) * 2 + CapVertices), "Both caps must close the beam so a camera inside it still covers every pixel.");
+            float tangent = Mathf.Tan(light.spotAngle * HalfAngle * Mathf.Deg2Rad);
+            float apothemScale = Mathf.Cos(Mathf.PI / sides);
+            Vector3[] vertices = cone.vertices;
+            for (int index = 0; index < (sides + 1) * 2; index++)
+            {
+                Vector3 vertex = vertices[index];
+                float radius = new Vector2(vertex.x, vertex.y).magnitude * apothemScale;
+                Assert.That(radius, Is.GreaterThanOrEqualTo(sourceRadius + tangent * vertex.z - CoverageTolerance), "The polygon must circumscribe the analytic cone.");
+            }
+        }
+
+        [Test]
+        public void LocalFogVolumePacksItsSurfaceFade()
+        {
+            RetroLocalFogVolume volume = CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0);
+            RetroLocalFogVolumeData data = volume.Pack(0f);
+            Assert.That(data.ScrollTime.w, Is.EqualTo(volume.SurfaceFade));
+            Assert.That(data.ColorEdge.w, Is.EqualTo(volume.EdgeFalloff));
+            Assert.That(data.HalfExtentsDensity.w, Is.EqualTo(volume.Density));
         }
 
         [Test]

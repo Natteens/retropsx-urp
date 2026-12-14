@@ -6,6 +6,9 @@ namespace RetroPSX.Rendering
 {
     public sealed class RetroPSXRendererFeature : ScriptableRendererFeature
     {
+        internal const RenderPassEvent AtmosphereEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+        internal const RenderPassEvent PostEvent = RenderPassEvent.AfterRenderingPostProcessing;
+
         [SerializeField] private RetroPSXPipelineProfile profile;
         [SerializeField] private bool renderGameCameras = true;
 
@@ -44,15 +47,15 @@ namespace RetroPSX.Rendering
             };
             atmospherePass = new RetroPSXAtmospherePass(volumetricMaterial, volumetricCompositeMaterial, meshLightMaterial, shaders != null ? shaders.Fog3D : null)
             {
-                renderPassEvent = RenderPassEvent.BeforeRenderingTransparents
+                renderPassEvent = AtmosphereEvent
             };
             postPass = new RetroPSXPostPass(resolveMaterial, presentationMaterial, crtMaterial)
             {
-                renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing
+                renderPassEvent = PostEvent
             };
             nativeUIPass = new RetroPSXNativeUIPass
             {
-                renderPassEvent = (RenderPassEvent)((int)RenderPassEvent.AfterRenderingPostProcessing + 1)
+                renderPassEvent = (RenderPassEvent)((int)PostEvent + 1)
             };
         }
 

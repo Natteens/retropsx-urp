@@ -52,7 +52,23 @@ namespace RetroPSX.Tests
             StringAssert.DoesNotContain("RetroPSX_ApplyArtisticColor", composite);
             StringAssert.DoesNotContain("bandCount", raymarch);
             StringAssert.DoesNotContain("bands", raymarch);
-            StringAssert.Contains("RetroPSX_PSXRayOffset", raymarch);
+            StringAssert.Contains("RetroPSX_InterleavedGradient(floor(input.positionCS.xy))", raymarch);
+        }
+
+        [Test]
+        public void AtmosphereNeverCyclesItsNoiseOverTime()
+        {
+            PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
+            Assert.That(package, Is.Not.Null);
+            string shaders = Path.Combine(package.resolvedPath, "Runtime", "Shaders", "Atmosphere");
+            string raymarch = File.ReadAllText(Path.Combine(shaders, "RetroPSXVolumetricRaymarch.shader"));
+            string meshLight = File.ReadAllText(Path.Combine(shaders, "RetroPSXMeshLight.shader"));
+
+            StringAssert.DoesNotContain("TEMPORAL", raymarch);
+            StringAssert.DoesNotContain("RetroPSX_PSXRayOffset", raymarch);
+            StringAssert.DoesNotContain("RetroPSX_PSXRayOffset", meshLight);
+            StringAssert.Contains("RETRO_LOCAL_FOG_STEPS", raymarch);
+            StringAssert.Contains("Cull Back", meshLight);
         }
 
         [TestCase("Raster/RetroPSXResolve.shader", "_RetroPreserveAlpha > 0.5 ? original.a : 1.0")]

@@ -16,13 +16,13 @@ namespace RetroPSX.Editor
         private static readonly string[] ConeProperties =
         {
             "coneIntensity", "coneSourceRadius", "coneSides", "coneAxialFalloff",
-            "fresnelPower", "depthFade", "cameraFadeDistance", "viewAngleFade",
-            "dustStrength", "dustScale", "dustSpeed", "flicker", "flickerRate", "coneDitherStrength"
+            "corePower", "depthFade", "cameraFadeDistance", "viewAngleFade",
+            "dustStrength", "dustScale", "dustSpeed", "flicker", "flickerRate"
         };
 
         private static readonly string[] RaymarchProperties =
         {
-            "density", "edgeSoftness", "beamSharpness", "volumetricShadows",
+            "beamSharpness", "volumetricShadows",
             "noiseDistortion", "pattern", "patternStrength"
         };
 

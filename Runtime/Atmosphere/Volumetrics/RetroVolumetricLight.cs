@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using RetroPSX.Rendering;
 
 namespace RetroPSX
@@ -18,8 +19,9 @@ namespace RetroPSX
         private const int MinimumSides = 3;
         private const int MaximumSides = 32;
         private const float MaximumFalloff = 8f;
-        private const float MinimumFresnelPower = 0.25f;
-        private const float MaximumFresnelPower = 8f;
+        private const float MinimumCorePower = 0.25f;
+        private const float MaximumCorePower = 8f;
+        private const int CapVertices = 2;
         private const float HalfAngle = 0.5f;
         private const float HybridRaymarchScale = 0.65f;
         private const float HybridConeScale = 0.55f;
@@ -63,16 +65,19 @@ namespace RetroPSX
         [SerializeField, Min(0f)] private float coneSourceRadius = 0.08f;
         [SerializeField, Range(MinimumSides, MaximumSides)] private int coneSides = 12;
         [SerializeField, Range(0f, MaximumFalloff)] private float coneAxialFalloff = 1.25f;
-        [SerializeField, Range(MinimumFresnelPower, MaximumFresnelPower)] private float fresnelPower = 1.5f;
-        [SerializeField, Min(0f)] private float depthFade = 0.6f;
-        [SerializeField, Min(0f)] private float cameraFadeDistance = 1.5f;
-        [SerializeField, Range(0f, 1f)] private float viewAngleFade = 0.6f;
+        [SerializeField, Range(MinimumCorePower, MaximumCorePower), FormerlySerializedAs("fresnelPower"), Tooltip("How strongly the filled beam concentrates toward its axis.")]
+        private float corePower = 1.5f;
+        [SerializeField, Min(0f), Tooltip("Distance over which the beam fades where it meets geometry.")]
+        private float depthFade = 0.6f;
+        [SerializeField, Min(0f), Tooltip("Distance over which the beam fades in from the camera, so standing inside it never blows out the view.")]
+        private float cameraFadeDistance = 1.5f;
+        [SerializeField, Range(0f, 1f), Tooltip("Dims the beam when looking straight along its axis.")]
+        private float viewAngleFade = 0.6f;
         [SerializeField, Range(0f, 1f)] private float dustStrength = 0.35f;
         [SerializeField, Min(0f)] private float dustScale = 1.5f;
         [SerializeField] private float dustSpeed = 0.2f;
         [SerializeField, Range(0f, 1f)] private float flicker;
         [SerializeField, Min(0f)] private float flickerRate = 8f;
-        [SerializeField, Range(0f, 1f)] private float coneDitherStrength = 0.5f;
         [Header("Pattern")]
         [SerializeField, Range(0f, MaximumNoiseDistortion)] private float noiseDistortion;
         [SerializeField] private RetroVolumetricPattern pattern;
@@ -139,17 +144,22 @@ namespace RetroPSX
             }
         }
 
-        internal void ApplyMeshCone(MaterialPropertyBlock properties)
+        internal void ApplyMeshCone(MaterialPropertyBlock properties, float fogExtinction)
         {
             Light light = Light;
+            Transform cached = light.transform;
             float scale = mode == RetroVolumetricLightMode.Hybrid ? HybridConeScale : 1f;
             Color linear = light.color.linear * (light.intensity * coneIntensity * scale);
-            Vector3 axis = light.transform.forward;
-            properties.SetColor(RetroPSXShaderIDs.MeshLightColor, new Color(linear.r, linear.g, linear.b, coneDitherStrength));
-            properties.SetVector(RetroPSXShaderIDs.MeshLightFade, new Vector4(fresnelPower, depthFade, cameraFadeDistance, viewAngleFade));
+            Vector3 axis = cached.forward;
+            Vector3 position = cached.position;
+            float tangent = Mathf.Tan(light.spotAngle * Mathf.Deg2Rad * HalfAngle);
+            properties.SetColor(RetroPSXShaderIDs.MeshLightColor, new Color(linear.r, linear.g, linear.b, density));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightFade, new Vector4(corePower, depthFade, cameraFadeDistance, viewAngleFade));
             properties.SetVector(RetroPSXShaderIDs.MeshLightDust, new Vector4(dustStrength, dustScale, dustSpeed, coneAxialFalloff));
             properties.SetVector(RetroPSXShaderIDs.MeshLightFlicker, new Vector4(flicker, flickerRate, blink ? blinkRate : 0f, blinkDuty));
             properties.SetVector(RetroPSXShaderIDs.MeshLightAxis, new Vector4(axis.x, axis.y, axis.z, seed));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightPosition, new Vector4(position.x, position.y, position.z, Mathf.Max(MinimumSize, light.range)));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightCone, new Vector4(tangent, coneSourceRadius, edgeSoftness, Mathf.Max(0f, fogExtinction)));
         }
 
         bool IRetroCullable.TryGetCullSphere(out Vector4 sphere, out float weight)
@@ -200,7 +210,7 @@ namespace RetroPSX
             coneSourceRadius = Mathf.Max(0f, coneSourceRadius);
             coneSides = Mathf.Clamp(coneSides, MinimumSides, MaximumSides);
             coneAxialFalloff = Mathf.Clamp(coneAxialFalloff, 0f, MaximumFalloff);
-            fresnelPower = Mathf.Clamp(fresnelPower, MinimumFresnelPower, MaximumFresnelPower);
+            corePower = Mathf.Clamp(corePower, MinimumCorePower, MaximumCorePower);
             depthFade = Mathf.Max(0f, depthFade);
             cameraFadeDistance = Mathf.Max(0f, cameraFadeDistance);
             viewAngleFade = Mathf.Clamp01(viewAngleFade);
@@ -208,7 +218,6 @@ namespace RetroPSX
             dustScale = Mathf.Max(0f, dustScale);
             flicker = Mathf.Clamp01(flicker);
             flickerRate = Mathf.Max(0f, flickerRate);
-            coneDitherStrength = Mathf.Clamp01(coneDitherStrength);
             noiseDistortion = Mathf.Clamp(noiseDistortion, 0f, MaximumNoiseDistortion);
             patternStrength = Mathf.Clamp01(patternStrength);
             blinkRate = Mathf.Max(MinimumBlinkRate, blinkRate);
@@ -221,43 +230,44 @@ namespace RetroPSX
             if (coneMesh == null)
                 coneMesh = new Mesh { name = MeshName, hideFlags = HideFlags.HideAndDontSave };
 
-            float endRadius = Mathf.Tan(spotAngle * Mathf.Deg2Rad * HalfAngle) * length;
+            float circumscribe = 1f / Mathf.Cos(Mathf.PI / coneSides);
+            float sourceRadius = Mathf.Max(coneSourceRadius, MinimumSize) * circumscribe;
+            float endRadius = (Mathf.Tan(spotAngle * Mathf.Deg2Rad * HalfAngle) * length + coneSourceRadius) * circumscribe;
             int ring = coneSides + 1;
-            var vertices = new Vector3[ring * 2];
-            var normals = new Vector3[ring * 2];
-            var uvs = new Vector2[ring * 2];
-            var triangles = new int[coneSides * 6];
-            float slope = (coneSourceRadius - endRadius) / length;
+            int sourceCenter = ring * 2;
+            int endCenter = sourceCenter + 1;
+            var vertices = new Vector3[ring * 2 + CapVertices];
+            var triangles = new int[coneSides * 12];
             for (int index = 0; index < ring; index++)
             {
-                float around = index / (float)coneSides;
-                float angle = around * Mathf.PI * 2f;
+                float angle = index / (float)coneSides * Mathf.PI * 2f;
                 float cosine = Mathf.Cos(angle);
                 float sine = Mathf.Sin(angle);
-                Vector3 normal = new Vector3(cosine, sine, slope).normalized;
-                vertices[index] = new Vector3(cosine * coneSourceRadius, sine * coneSourceRadius, 0f);
+                vertices[index] = new Vector3(cosine * sourceRadius, sine * sourceRadius, 0f);
                 vertices[ring + index] = new Vector3(cosine * endRadius, sine * endRadius, length);
-                normals[index] = normal;
-                normals[ring + index] = normal;
-                uvs[index] = new Vector2(0f, around);
-                uvs[ring + index] = new Vector2(1f, around);
             }
+            vertices[sourceCenter] = Vector3.zero;
+            vertices[endCenter] = new Vector3(0f, 0f, length);
 
             for (int index = 0; index < coneSides; index++)
             {
-                int triangle = index * 6;
+                int triangle = index * 12;
                 triangles[triangle] = index;
                 triangles[triangle + 1] = ring + index;
                 triangles[triangle + 2] = index + 1;
                 triangles[triangle + 3] = index + 1;
                 triangles[triangle + 4] = ring + index;
                 triangles[triangle + 5] = ring + index + 1;
+                triangles[triangle + 6] = sourceCenter;
+                triangles[triangle + 7] = index;
+                triangles[triangle + 8] = index + 1;
+                triangles[triangle + 9] = endCenter;
+                triangles[triangle + 10] = ring + index + 1;
+                triangles[triangle + 11] = ring + index;
             }
 
             coneMesh.Clear();
             coneMesh.vertices = vertices;
-            coneMesh.normals = normals;
-            coneMesh.uv = uvs;
             coneMesh.triangles = triangles;
             coneMesh.RecalculateBounds();
             builtRange = length;
