@@ -34,7 +34,7 @@ namespace RetroPSX.Editor
             string[] shaders =
             {
                 "Hidden/RetroPSX/Resolve", "Hidden/RetroPSX/Presentation", "Hidden/RetroPSX/VolumetricRaymarch",
-                "Hidden/RetroPSX/VolumetricComposite", "Hidden/RetroPSX/CRT"
+                "Hidden/RetroPSX/VolumetricComposite", "Hidden/RetroPSX/CRT", "Hidden/RetroPSX/MeshLight"
             };
             for (int index = 0; index < shaders.Length; index++)
             {

@@ -95,9 +95,14 @@ Screen-space UI Toolkit panels remain normal, native-resolution Unity UI. World-
 
 For Native world-space UI, choose a free project layer in `RetroUIProfile`, exclude it from the Universal Renderer prepass, opaque, and transparent layer masks, and do not put ordinary scene renderers on that layer. The package leaves this unconfigured instead of claiming a user layer. `RetroPSXUI` temporarily applies the chosen layer in Native mode and restores the object's original layer in Retro mode or when disabled. The runtime marker does not depend on a specific UI Toolkit renderer type. The development path was validated with `PanelRenderer` on Unity 6000.5.7f1; earlier Unity 6 editor versions were not runtime-tested in this pass.
 
-## Volumetrics
+## Volumetrics & 3D Fog
 
-The volumetric pass reconstructs world position from URP depth and raymarches into a reduced-resolution transient texture. It terminates conservatively at opaque depth and uses depth-aware reconstruction at geometry edges. The main directional light can provide atmosphere, while `RetroVolumetricLight` components add a bounded set of point or spot lights. Set a local light's Volumetric Shadows option to Use Light Shadows and enable realtime shadows on its Unity Light to block direct scattering behind opaque geometry. In that mode, direct scattering is suppressed when URP has not allocated a valid shadow slice rather than falling back to an unshadowed beam. Local lights can also use procedural or texture patterns, stepped attenuation, and sharper beam falloff.
+`RetroPSXAtmospherePass` runs in HDR before the canonical resolve so quantization and dithering happen once on the final composed frame:
+
+- **3D Fog Simulation (`RetroFogSimulation` + `RetroPSXFog3D.compute`):** `64×32×64` ping-pong 3D volume with wind advection, turbulence, height falloff, 3D noise, and dynamic `RetroFogObstacle` interaction (spheres or oriented boxes that block global fog and/or light, plus motion wake/swirl).
+- **Local Fog Volumes (`RetroLocalFogVolume`):** positionable 3D fog boxes with animated 3D noise, soft box edge falloff, depth fade at geometry intersections, and ordered PSX dither. Collected, frustum-culled, and sorted via Burst-compiled C# Jobs with `0 B` GC per frame.
+- **Unified `RetroVolumetricLight`:** single component supporting `Raymarch`, `MeshCone`, and `Hybrid` modes, automatically reading `Color`, `Intensity`, `Range`, and `SpotAngle` from the attached `Light` with optional Fresnel/depth/view-angle fades, animated dust, flicker, blink, and `RetroVolumetricPattern` projections.
+- **God Rays & Local Light Culling:** Burst-compiled `RetroLightCullJob` performs frustum culling, layer filtering (`LightLayers`), and relevance sorting into structured `GraphicsBuffer`s with `0 B` GC per frame.
 
 This is a modern extension rather than an original PlayStation GPU feature.
 

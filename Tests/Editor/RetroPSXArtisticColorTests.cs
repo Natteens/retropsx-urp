@@ -51,7 +51,6 @@ namespace RetroPSX.Tests
             Assert.That(RetroPSXColorMath.PosterizeStep(0.3f, 2, 0.1f, 0f), Is.EqualTo(0f));
             Assert.That(RetroPSXColorMath.PosterizeStep(0.3f, 2, 0.1f, 1f), Is.EqualTo(1f));
             Assert.That(RetroPSXColorMath.PosterizeStep(0.3f, 2, 0.9f, 1f), Is.EqualTo(0f));
-            // A value already on a level never moves, whatever the threshold.
             for (int x = 0; x < 4; x++)
             for (int y = 0; y < 4; y++)
                 Assert.That(RetroPSXColorMath.PosterizeStep(0.5f, 3, RetroPSXColorMath.DitherThreshold(RetroDitherMode.Bayer4x4, x, y), 1f), Is.EqualTo(0.5f));
@@ -112,7 +111,6 @@ namespace RetroPSX.Tests
         [Test]
         public void LuminancePosterizeDesaturatesOutOfGamutAndHdrInsteadOfClipping()
         {
-            // Saturated blue pushed up a level would exceed 1 in blue: it is desaturated at constant luminance.
             var blue = new Vector3(0.02f, 0.02f, 0.9f);
             Vector3 result = RetroPSXColorMath.PosterizeLuminance(blue, 3);
             Assert.That(RetroPSXColorMath.Luminance(result), Is.EqualTo(RetroPSXColorMath.SrgbToLinear(0.5f)).Within(1e-4f));
@@ -262,7 +260,6 @@ namespace RetroPSX.Tests
             {
                 Assert.That(profile.PosterizeActive, Is.False);
                 Assert.That(profile.PaletteActive, Is.False);
-                // A profile serialized before this update has none of the new fields.
                 JsonUtility.FromJsonOverwrite("{\"mode\":2,\"quantizeFinalImage\":true,\"finalImageDither\":1}", profile);
                 Assert.That(profile.PosterizeMode, Is.EqualTo(RetroPosterizeMode.Off));
                 Assert.That(profile.PaletteEnabled, Is.False);
@@ -301,7 +298,6 @@ namespace RetroPSX.Tests
             foreach (int count in histogram)
                 Assert.That(count, Is.EqualTo(16), "Thresholds must be uniformly distributed (uncompressed).");
 
-            // Blue noise keeps the darkest quarter apart; white noise would put ~25% of them next to each other.
             int ones = 0, adjacent = 0;
             for (int y = 0; y < 64; y++)
             for (int x = 0; x < 64; x++)
@@ -332,7 +328,6 @@ namespace RetroPSX.Tests
                 Assert.That(profile.PosterizeDitherActive, Is.False, "Custom without a texture must not dither.");
                 Assert.That(profile.EffectiveDither(RetroDitherMode.Bayer4x4), Is.EqualTo(RetroDitherMode.Bayer4x4));
 
-                // Blue noise really dithers: a flat value between two levels gets both at the expected ratio.
                 var serialized = new SerializedObject(profile);
                 serialized.FindProperty("posterizeDither").enumValueIndex = (int)RetroDitherMode.BlueNoise;
                 serialized.ApplyModifiedPropertiesWithoutUndo();

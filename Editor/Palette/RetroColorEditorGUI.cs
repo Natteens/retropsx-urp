@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RetroPSX.Editor
 {
-    // Lucide icons (ISC, see Editor/Icons/LICENSE.txt) drawn at 16 px and tinted for the current skin.
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -68,8 +67,6 @@ namespace RetroPSX.Editor
             EditorGUI.DrawRect(line, LineColor);
         }
 
-        // Word-wrapped mini label. Its height comes from GUILayout's word-wrap sizing at the final width, so
-        // indentation and the optional icon (reserved as left padding) are accounted for exactly.
         internal static void InfoLine(string text, string icon = null)
         {
             var style = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true, richText = false };

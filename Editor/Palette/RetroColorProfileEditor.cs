@@ -116,8 +116,6 @@ namespace RetroPSX.Editor
             EditorGUILayout.IntSlider(property, RetroColorProfile.MinPosterizeLevels, RetroColorProfile.MaxPosterizeLevels, new GUIContent(label, tooltip));
         }
 
-        // A texture field is shown only when a stage that is actually running uses its pattern. Hidden
-        // textures stay assigned.
         private void DrawDitherTextures(RetroColorProfile profile, bool single)
         {
             bool multi = !single;
@@ -239,7 +237,6 @@ namespace RetroPSX.Editor
                 BuildPreview(profile);
             }
             const float gap = 6f;
-            // Height from the view width so Layout and Repaint agree; images keep a 2:1 aspect up to 96 px.
             float imageHeight = Mathf.Clamp((EditorGUIUtility.currentViewWidth - 40f) * 0.25f, 32f, 96f);
             Rect images = EditorGUI.IndentedRect(EditorGUILayout.GetControlRect(false, imageHeight));
             float half = Mathf.Max(1f, (images.width - gap) * 0.5f);
@@ -280,8 +277,6 @@ namespace RetroPSX.Editor
             return builder.ToString();
         }
 
-        // Rows: gray ramp, hue sweep, dark hue sweep, saturated-to-white ramp. Same math as the shader
-        // (RetroPSXColorMath), one texel per internal pixel.
         private void BuildPreview(RetroColorProfile profile)
         {
             const int rows = 4;

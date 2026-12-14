@@ -24,22 +24,9 @@ Shader "Hidden/RetroPSX/Resolve"
                 float2 uv = input.texcoord;
                 half4 original = SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uv);
                 half3 color = original.rgb;
-                float fogFactor = 0.0;
-
-                if (_RetroFinalColorParams.w > 0.5 || _RetroPSXDebugMode == 5)
-                {
-                    float rawDepth = SampleSceneDepth(uv);
-                    float3 positionWS = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
-                    #if UNITY_REVERSED_Z
-                    bool background = rawDepth <= 1e-6;
-                    #else
-                    bool background = rawDepth >= 1.0 - 1e-6;
-                    #endif
-                    // Sky texels and the unwritten-depth texels behind particles carry no distance to fog.
-                    fogFactor = background ? 0.0 : RetroPSXFogFactor(positionWS);
-                    if (_RetroFinalColorParams.w > 0.5)
-                        color = RetroPSXApplyFog(color, fogFactor);
-                }
+                int debugMode = _RetroPSXDebugMode;
+                if (debugMode == 5 || debugMode == 6 || debugMode == 7 || debugMode == 10)
+                    return half4(color, _RetroPreserveAlpha > 0.5 ? original.a : 1.0);
 
                 int2 pixel = int2(input.positionCS.xy);
                 int ditherMode = (int)_RetroFinalColorParams.y;
@@ -63,8 +50,6 @@ Shader "Hidden/RetroPSX/Resolve"
                     color = abs(original.rgb - precise) * 8.0;
                 else if (_RetroPSXDebugMode == 4)
                     color = RetroPSX_FinalImageDither(max(ditherMode, 1), pixel) * 16.0 + 0.5;
-                else if (_RetroPSXDebugMode == 5)
-                    color = fogFactor.xxx;
                 else if (_RetroPSXDebugMode == 8)
                 {
                     float rawDepth = SampleSceneDepth(uv);

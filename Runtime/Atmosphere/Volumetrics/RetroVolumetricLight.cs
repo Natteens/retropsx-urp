@@ -1,19 +1,42 @@
-using System.Collections.Generic;
 using UnityEngine;
+using RetroPSX.Rendering;
 
 namespace RetroPSX
 {
-    /// <summary>Adds bounded raymarched scattering to a normal point or spot Light.</summary>
     [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Light))]
-    public sealed class RetroVolumetricLight : MonoBehaviour
+    public sealed class RetroVolumetricLight : MonoBehaviour, IRetroCullable
     {
+        private const float MaximumIntensity = 4f;
+        private const float MaximumDensity = 2f;
+        private const float MinimumEdgeSoftness = 0.001f;
+        private const float MaximumBeamSharpness = 8f;
+        private const float MaximumNoiseDistortion = 2f;
+        private const float MinimumBlinkRate = 0.01f;
+        private const float DefaultRangeFade = 0.15f;
+        private const float MinimumSize = 0.01f;
+        private const float MaximumConeIntensity = 2f;
+        private const int MinimumSides = 3;
+        private const int MaximumSides = 32;
+        private const float MaximumFalloff = 8f;
+        private const float MinimumFresnelPower = 0.25f;
+        private const float MaximumFresnelPower = 8f;
+        private const float HalfAngle = 0.5f;
+        private const float HybridRaymarchScale = 0.65f;
+        private const float HybridConeScale = 0.55f;
+        private const float MinimumCullWeight = 0.01f;
+        private const int SeedMask = 1023;
+        private const float SeedScale = 0.137f;
+        private const string MeshName = "RetroPSX Volumetric Cone";
+
+        [Header("Mode")]
+        [SerializeField] private RetroVolumetricLightMode mode = RetroVolumetricLightMode.Raymarch;
         [Header("Lighting")]
-        [SerializeField, Range(0f, 4f)] private float intensity = 1f;
-        [SerializeField, Range(0f, 2f)] private float density = 1f;
+        [SerializeField, Range(0f, MaximumIntensity)] private float intensity = 1f;
+        [SerializeField, Range(0f, MaximumDensity)] private float density = 1f;
         [Header("Shape")]
-        [SerializeField, Range(0.001f, 1f), Tooltip("Width of the edge transition. In Stylized Shaft mode this is a fraction of the cone radius.")]
+        [SerializeField, Range(MinimumEdgeSoftness, 1f), Tooltip("Width of the edge transition. In Stylized Shaft mode this is a fraction of the cone radius.")]
         private float edgeSoftness = 0.15f;
-        [SerializeField, Range(0f, 8f), Tooltip("Falloff along the shaft. Zero gives even intensity before the fades.")]
+        [SerializeField, Range(0f, MaximumBeamSharpness), Tooltip("Falloff along the shaft. Zero gives even intensity before the fades.")]
         private float beamSharpness = 1f;
         [SerializeField, Tooltip("For Spot Lights. Gives the cone its own scattering density, independent of the global atmosphere.")]
         private bool stylizedShaft;
@@ -30,23 +53,40 @@ namespace RetroPSX
         private Color sourceTint = Color.white;
         [SerializeField, Tooltip("Multiplies the Unity Light color at the far end of the axis.")]
         private Color endTint = Color.white;
-        [Header("Retro Stylization")]
-        [SerializeField, Range(0f, 1f), Tooltip("Ordered dithering between the volumetric profile's Light Steps. Zero disables shaft dithering.")]
-        private float bandDither;
         [SerializeField, Tooltip("Uses range-relative density and axial falloff. Disable for the original brightness and falloff.")]
         private bool rangeRelativeDensity;
         [Header("Shadows")]
         [SerializeField, Tooltip("Uses realtime shadows from the Unity Light. Legacy volumes require shadows to be enabled in this mode.")]
         private RetroVolumetricShadowMode volumetricShadows = RetroVolumetricShadowMode.UseLightShadows;
+        [Header("Mesh Cone")]
+        [SerializeField, Range(0f, MaximumConeIntensity)] private float coneIntensity = 0.35f;
+        [SerializeField, Min(0f)] private float coneSourceRadius = 0.08f;
+        [SerializeField, Range(MinimumSides, MaximumSides)] private int coneSides = 12;
+        [SerializeField, Range(0f, MaximumFalloff)] private float coneAxialFalloff = 1.25f;
+        [SerializeField, Range(MinimumFresnelPower, MaximumFresnelPower)] private float fresnelPower = 1.5f;
+        [SerializeField, Min(0f)] private float depthFade = 0.6f;
+        [SerializeField, Min(0f)] private float cameraFadeDistance = 1.5f;
+        [SerializeField, Range(0f, 1f)] private float viewAngleFade = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float dustStrength = 0.35f;
+        [SerializeField, Min(0f)] private float dustScale = 1.5f;
+        [SerializeField] private float dustSpeed = 0.2f;
+        [SerializeField, Range(0f, 1f)] private float flicker;
+        [SerializeField, Min(0f)] private float flickerRate = 8f;
+        [SerializeField, Range(0f, 1f)] private float coneDitherStrength = 0.5f;
         [Header("Pattern")]
-        [SerializeField, Range(0f, 2f)] private float noiseDistortion;
+        [SerializeField, Range(0f, MaximumNoiseDistortion)] private float noiseDistortion;
         [SerializeField] private RetroVolumetricPattern pattern;
         [SerializeField, Range(0f, 1f)] private float patternStrength = 1f;
         [SerializeField] private bool blink;
-        [SerializeField, Min(0.01f)] private float blinkRate = 4f;
+        [SerializeField, Min(MinimumBlinkRate)] private float blinkRate = 4f;
         [SerializeField, Range(0f, 1f)] private float blinkDuty = 0.75f;
 
         private Light cachedLight;
+        private Mesh coneMesh;
+        private bool meshDirty = true;
+        private float builtRange = -1f;
+        private float builtAngle = -1f;
+        private float seed;
 
         public Light Light
         {
@@ -58,19 +98,23 @@ namespace RetroPSX
             }
         }
 
+        public RetroVolumetricLightMode Mode => mode;
+        internal bool UsesRaymarch => mode == RetroVolumetricLightMode.Raymarch || mode == RetroVolumetricLightMode.Hybrid;
+        internal bool UsesMeshCone => (mode == RetroVolumetricLightMode.MeshCone || mode == RetroVolumetricLightMode.Hybrid) && Light != null && Light.type == LightType.Spot;
+        internal float EffectiveRaymarchIntensity => mode == RetroVolumetricLightMode.Hybrid ? intensity * HybridRaymarchScale : intensity;
         public float Intensity => intensity;
         public float Density => density;
         public float EdgeSoftness => edgeSoftness;
         public float BeamSharpness => beamSharpness;
         internal bool IsStylizedShaft => stylizedShaft && Light.type == LightType.Spot;
-        internal Vector4 ShaftShape => new(radialFalloff, sourceFade, rangeFade, bandDither);
+        internal Vector4 ShaftShape => new(radialFalloff, sourceFade, rangeFade, 0f);
         internal Color SourceTint => sourceTint.linear;
         internal Color EndTint => endTint.linear;
         internal float Faceting => faceting;
         internal bool RangeRelativeDensity => rangeRelativeDensity;
         public RetroVolumetricShadowMode VolumetricShadows => volumetricShadows;
         public bool UsesLightShadows => volumetricShadows == RetroVolumetricShadowMode.UseLightShadows;
-        public bool RequiresRealtimeShadows => UsesLightShadows && (Light == null || (!IsStylizedShaft && Light.shadows == LightShadows.None));
+        public bool RequiresRealtimeShadows => UsesRaymarch && UsesLightShadows && (Light == null || (!IsStylizedShaft && Light.shadows == LightShadows.None));
         public float NoiseDistortion => noiseDistortion;
         public float PatternStrength => patternStrength;
         public RetroVolumetricPattern Pattern
@@ -82,74 +126,153 @@ namespace RetroPSX
         public float BlinkRate => blinkRate;
         public float BlinkDuty => blinkDuty;
 
-        // Existing serialized lights retain atmosphere-driven scattering.
+        internal Mesh ConeMesh
+        {
+            get
+            {
+                Light light = Light;
+                float range = light != null ? Mathf.Max(MinimumSize, light.range) : 1f;
+                float angle = light != null ? light.spotAngle : 30f;
+                if (meshDirty || coneMesh == null || !Mathf.Approximately(builtRange, range) || !Mathf.Approximately(builtAngle, angle))
+                    BuildConeMesh(range, angle);
+                return coneMesh;
+            }
+        }
+
+        internal void ApplyMeshCone(MaterialPropertyBlock properties)
+        {
+            Light light = Light;
+            float scale = mode == RetroVolumetricLightMode.Hybrid ? HybridConeScale : 1f;
+            Color linear = light.color.linear * (light.intensity * coneIntensity * scale);
+            Vector3 axis = light.transform.forward;
+            properties.SetColor(RetroPSXShaderIDs.MeshLightColor, new Color(linear.r, linear.g, linear.b, coneDitherStrength));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightFade, new Vector4(fresnelPower, depthFade, cameraFadeDistance, viewAngleFade));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightDust, new Vector4(dustStrength, dustScale, dustSpeed, coneAxialFalloff));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightFlicker, new Vector4(flicker, flickerRate, blink ? blinkRate : 0f, blinkDuty));
+            properties.SetVector(RetroPSXShaderIDs.MeshLightAxis, new Vector4(axis.x, axis.y, axis.z, seed));
+        }
+
+        bool IRetroCullable.TryGetCullSphere(out Vector4 sphere, out float weight)
+        {
+            Light light = Light;
+            sphere = default;
+            weight = 0f;
+            if (light == null || !light.enabled || (light.type != LightType.Point && light.type != LightType.Spot))
+                return false;
+
+            Vector3 position = light.transform.position;
+            sphere = new Vector4(position.x, position.y, position.z, light.range);
+            float rayWeight = UsesRaymarch ? intensity * Mathf.Max(density, MinimumCullWeight) : 0f;
+            float coneWeight = UsesMeshCone ? coneIntensity : 0f;
+            weight = light.intensity * Mathf.Max(rayWeight, coneWeight);
+            return weight > 0f;
+        }
+
         private void Reset()
         {
             stylizedShaft = true;
             rangeRelativeDensity = true;
-            rangeFade = 0.15f;
+            rangeFade = DefaultRangeFade;
         }
 
-        private void OnEnable() => RetroVolumetricLightRegistry.Register(this);
-        private void OnDisable() => RetroVolumetricLightRegistry.Unregister(this);
+        private void OnEnable()
+        {
+            seed = (GetEntityId().GetHashCode() & SeedMask) * SeedScale;
+            meshDirty = true;
+            RetroAtmosphereRegistry<RetroVolumetricLight>.Register(this);
+        }
+
+        private void OnDisable()
+        {
+            RetroAtmosphereRegistry<RetroVolumetricLight>.Unregister(this);
+            if (coneMesh != null)
+                DestroyImmediate(coneMesh);
+            coneMesh = null;
+        }
 
         private void OnValidate()
         {
-            intensity = Mathf.Clamp(intensity, 0f, 4f);
-            density = Mathf.Clamp(density, 0f, 2f);
-            edgeSoftness = Mathf.Clamp(edgeSoftness, 0.001f, 1f);
-            beamSharpness = Mathf.Clamp(beamSharpness, 0f, 8f);
-            noiseDistortion = Mathf.Clamp(noiseDistortion, 0f, 2f);
+            intensity = Mathf.Clamp(intensity, 0f, MaximumIntensity);
+            density = Mathf.Clamp(density, 0f, MaximumDensity);
+            edgeSoftness = Mathf.Clamp(edgeSoftness, MinimumEdgeSoftness, 1f);
+            beamSharpness = Mathf.Clamp(beamSharpness, 0f, MaximumBeamSharpness);
+            coneIntensity = Mathf.Clamp(coneIntensity, 0f, MaximumConeIntensity);
+            coneSourceRadius = Mathf.Max(0f, coneSourceRadius);
+            coneSides = Mathf.Clamp(coneSides, MinimumSides, MaximumSides);
+            coneAxialFalloff = Mathf.Clamp(coneAxialFalloff, 0f, MaximumFalloff);
+            fresnelPower = Mathf.Clamp(fresnelPower, MinimumFresnelPower, MaximumFresnelPower);
+            depthFade = Mathf.Max(0f, depthFade);
+            cameraFadeDistance = Mathf.Max(0f, cameraFadeDistance);
+            viewAngleFade = Mathf.Clamp01(viewAngleFade);
+            dustStrength = Mathf.Clamp01(dustStrength);
+            dustScale = Mathf.Max(0f, dustScale);
+            flicker = Mathf.Clamp01(flicker);
+            flickerRate = Mathf.Max(0f, flickerRate);
+            coneDitherStrength = Mathf.Clamp01(coneDitherStrength);
+            noiseDistortion = Mathf.Clamp(noiseDistortion, 0f, MaximumNoiseDistortion);
             patternStrength = Mathf.Clamp01(patternStrength);
-            blinkRate = Mathf.Max(0.01f, blinkRate);
+            blinkRate = Mathf.Max(MinimumBlinkRate, blinkRate);
             blinkDuty = Mathf.Clamp01(blinkDuty);
-        }
-    }
-
-#if UNITY_6000_7_OR_NEWER
-    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
-#endif
-    internal static class RetroVolumetricLightRegistry
-    {
-        private static readonly List<RetroVolumetricLight> Lights = new(16);
-        private static readonly Plane[] FrustumPlanes = new Plane[6];
-
-        public static void Register(RetroVolumetricLight light)
-        {
-            if (light != null && !Lights.Contains(light))
-                Lights.Add(light);
+            meshDirty = true;
         }
 
-        public static void Unregister(RetroVolumetricLight light) => Lights.Remove(light);
-
-        public static int CopyVisible(Camera camera, RetroVolumetricLight[] destination, int maximum)
+        private void BuildConeMesh(float length, float spotAngle)
         {
-            if (camera == null || destination == null || maximum <= 0)
-                return 0;
+            if (coneMesh == null)
+                coneMesh = new Mesh { name = MeshName, hideFlags = HideFlags.HideAndDontSave };
 
-            GeometryUtility.CalculateFrustumPlanes(camera, FrustumPlanes);
-            int count = 0;
-            int limit = Mathf.Min(maximum, destination.Length);
-            for (int index = 0; index < Lights.Count && count < limit; index++)
+            float endRadius = Mathf.Tan(spotAngle * Mathf.Deg2Rad * HalfAngle) * length;
+            int ring = coneSides + 1;
+            var vertices = new Vector3[ring * 2];
+            var normals = new Vector3[ring * 2];
+            var uvs = new Vector2[ring * 2];
+            var triangles = new int[coneSides * 6];
+            float slope = (coneSourceRadius - endRadius) / length;
+            for (int index = 0; index < ring; index++)
             {
-                RetroVolumetricLight volume = Lights[index];
-                if (volume == null || !volume.isActiveAndEnabled)
-                    continue;
-
-                Light light = volume.Light;
-                if (light == null || !light.enabled || (light.type != LightType.Point && light.type != LightType.Spot))
-                    continue;
-
-                Bounds bounds = new(light.transform.position, Vector3.one * (light.range * 2f));
-                if (!GeometryUtility.TestPlanesAABB(FrustumPlanes, bounds))
-                    continue;
-
-                destination[count++] = volume;
+                float around = index / (float)coneSides;
+                float angle = around * Mathf.PI * 2f;
+                float cosine = Mathf.Cos(angle);
+                float sine = Mathf.Sin(angle);
+                Vector3 normal = new Vector3(cosine, sine, slope).normalized;
+                vertices[index] = new Vector3(cosine * coneSourceRadius, sine * coneSourceRadius, 0f);
+                vertices[ring + index] = new Vector3(cosine * endRadius, sine * endRadius, length);
+                normals[index] = normal;
+                normals[ring + index] = normal;
+                uvs[index] = new Vector2(0f, around);
+                uvs[ring + index] = new Vector2(1f, around);
             }
 
-            for (int index = count; index < destination.Length; index++)
-                destination[index] = null;
-            return count;
+            for (int index = 0; index < coneSides; index++)
+            {
+                int triangle = index * 6;
+                triangles[triangle] = index;
+                triangles[triangle + 1] = ring + index;
+                triangles[triangle + 2] = index + 1;
+                triangles[triangle + 3] = index + 1;
+                triangles[triangle + 4] = ring + index;
+                triangles[triangle + 5] = ring + index + 1;
+            }
+
+            coneMesh.Clear();
+            coneMesh.vertices = vertices;
+            coneMesh.normals = normals;
+            coneMesh.uv = uvs;
+            coneMesh.triangles = triangles;
+            coneMesh.RecalculateBounds();
+            builtRange = length;
+            builtAngle = spotAngle;
+            meshDirty = false;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            if (!UsesMeshCone)
+                return;
+            Light light = Light;
+            Gizmos.color = light.color;
+            Gizmos.matrix = light.transform.localToWorldMatrix;
+            Gizmos.DrawWireMesh(ConeMesh);
         }
     }
 }

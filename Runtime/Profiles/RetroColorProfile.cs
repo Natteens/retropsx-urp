@@ -41,7 +41,6 @@ namespace RetroPSX
         public float FinalImageDitherStrength => finalImageDitherStrength;
         public Texture2D CustomPattern => customPattern;
         public Texture2D BlueNoise => blueNoise;
-        /// <summary>Blue-noise threshold texture shipped with the package (64x64, linear, point), used when <see cref="BlueNoise"/> is empty.</summary>
         public static Texture2D DefaultBlueNoise => RetroPSXShaderResources.Instance != null ? RetroPSXShaderResources.Instance.DefaultBlueNoise : null;
         public Texture2D EffectiveBlueNoise => blueNoise != null ? blueNoise : DefaultBlueNoise;
         public RetroPosterizeMode PosterizeMode => posterizeMode;
@@ -55,15 +54,11 @@ namespace RetroPSX
         public RetroDitherMode PaletteDither => paletteDither;
         public float PaletteDitherStrength => Mathf.Clamp01(paletteDitherStrength);
 
-        /// <summary>True when Final Image Precision actually quantizes (Quantize Final Image with a color mode).</summary>
         public bool FinalImagePrecisionActive => quantizeFinalImage && mode != RetroColorMode.Off;
         public bool PosterizeActive => posterizeMode != RetroPosterizeMode.Off && PosterizeStrength > 0f;
-        /// <summary>Palette Mapping runs only with a valid palette; an empty or invalid palette is skipped.</summary>
         public bool PaletteActive => paletteEnabled && PaletteStrength > 0f && palette != null && palette.IsValid;
-        /// <summary>Posterize dithering is suppressed while Palette Mapping runs: the last artistic stage owns dithering.</summary>
         public bool PosterizeDitherActive => PosterizeActive && EffectiveDither(posterizeDither) != RetroDitherMode.Off && PosterizeDitherStrength > 0f && !PaletteActive;
 
-        /// <summary>The pattern a stage really uses: Custom without a Custom Pattern texture applies no dither.</summary>
         public RetroDitherMode EffectiveDither(RetroDitherMode requested)
         {
             if (requested == RetroDitherMode.Custom && customPattern == null)

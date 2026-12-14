@@ -122,7 +122,6 @@ namespace RetroPSX.Editor
 
         private void DrawActions()
         {
-            // Narrow inspectors stack the buttons instead of clipping their labels.
             bool narrow = EditorGUIUtility.currentViewWidth < 340f;
             using (narrow ? (GUI.Scope)new EditorGUILayout.VerticalScope() : new EditorGUILayout.HorizontalScope())
             {

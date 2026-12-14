@@ -53,10 +53,12 @@ namespace RetroPSX.Rendering
             data.MaterialDither = enabled ? new Vector4((float)profile.Color.MaterialDither, profile.Color.MaterialDitherStrength, 0f, 0f) : Vector4.zero;
             data.LightingParams = enabled ? new Vector4((float)profile.Lighting.DefaultMode, profile.Lighting.Intensity, profile.Lighting.AdditionalLightLimit, profile.Lighting.VertexLightExaggeration) : Vector4.zero;
             data.AmbientColor = enabled ? profile.Lighting.AmbientColor.linear : Color.white;
-            data.FogParams = enabled ? new Vector4((float)profile.Fog.Mode, profile.Fog.NearDistance, profile.Fog.FarDistance, profile.Fog.Steps) : Vector4.zero;
-            data.FogStrength = enabled ? profile.Fog.Strength : 0f;
+            bool materialFog = enabled && !profile.Fog.IsVolume;
+            data.FogParams = materialFog ? new Vector4((float)profile.Fog.Mode, profile.Fog.NearDistance, profile.Fog.FarDistance, profile.Fog.Steps) : Vector4.zero;
+            data.FogStrength = materialFog ? profile.Fog.Strength : 0f;
             data.FogColor = enabled ? profile.Fog.Color.linear : Color.black;
             data.DebugMode = enabled && (fullPipeline ||
+                profile.Debug.Mode == RetroDebugMode.FogFactor ||
                 profile.Debug.Mode == RetroDebugMode.VolumetricDensity ||
                 profile.Debug.Mode == RetroDebugMode.VolumetricBuffer ||
                 profile.Debug.Mode == RetroDebugMode.VolumetricLightVisibility)

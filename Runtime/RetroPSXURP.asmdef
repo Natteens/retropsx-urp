@@ -3,7 +3,8 @@
     "rootNamespace": "RetroPSX",
     "references": [
         "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.RenderPipelines.Core.Runtime"
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.Burst"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

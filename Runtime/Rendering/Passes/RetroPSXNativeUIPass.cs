@@ -7,7 +7,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace RetroPSX.Rendering
 {
-    /// <summary>Redraws the reserved native UI layer after RetroPSX presentation while retaining the camera depth buffer.</summary>
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
@@ -37,8 +36,6 @@ namespace RetroPSX.Rendering
             UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             UniversalLightData lightData = frameData.Get<UniversalLightData>();
-            // PanelRenderer/UIRenderer may select an opaque or transparent UI material depending on panel content.
-            // The profile reserves this layer exclusively for native world-space UI, so redraw the entire layer.
             FilteringSettings filtering = new(RenderQueueRange.all, 1 << profile.UI.NativeWorldSpaceLayer);
             DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(
                 ShaderTags, renderingData, cameraData, lightData, SortingCriteria.CommonTransparent);
@@ -74,7 +71,6 @@ namespace RetroPSX.Rendering
             builder.UseAllGlobalTextures(true);
             builder.UseRendererList(data.RendererList);
             builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.Write);
-            // UI Toolkit uses stencil for clipping. ReadWrite retains world occlusion and its normal masking behavior.
             builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.ReadWrite);
             builder.SetRenderFunc(static (PassData pass, RasterGraphContext context) => context.cmd.DrawRendererList(pass.RendererList));
         }

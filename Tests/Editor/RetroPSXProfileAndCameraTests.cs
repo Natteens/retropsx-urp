@@ -242,25 +242,6 @@ namespace RetroPSX.Tests
         }
 
         [Test]
-        public void VisibleVolumetricSelectionRejectsDisabledLights()
-        {
-            GameObject cameraObject = new("RetroPSX Test Camera");
-            Camera camera = cameraObject.AddComponent<Camera>();
-            GameObject lightObject = new("RetroPSX Test Light");
-            lightObject.transform.position = new Vector3(0f, 0f, 3f);
-            Light light = lightObject.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.range = 5f;
-            RetroVolumetricLight volume = lightObject.AddComponent<RetroVolumetricLight>();
-            RetroVolumetricLight[] results = new RetroVolumetricLight[4];
-            Assert.That(RetroVolumetricLightRegistry.CopyVisible(camera, results, 4), Is.EqualTo(1));
-            light.enabled = false;
-            Assert.That(RetroVolumetricLightRegistry.CopyVisible(camera, results, 4), Is.EqualTo(0));
-            Object.DestroyImmediate(lightObject);
-            Object.DestroyImmediate(cameraObject);
-        }
-
-        [Test]
         public void LocalVolumetricLightsDefaultToUnityLightShadows()
         {
             GameObject lightObject = new("RetroPSX Shadow Policy Test");

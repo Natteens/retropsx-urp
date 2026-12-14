@@ -7,7 +7,6 @@ using Object = UnityEngine.Object;
 
 namespace RetroPSX.Editor
 {
-    /// <summary>Result of reading a palette source. Nothing is applied until the user confirms.</summary>
     public sealed class RetroPaletteImportResult
     {
         public readonly List<Color32> Colors = new();
@@ -22,7 +21,6 @@ namespace RetroPSX.Editor
 
     public static class RetroPaletteImport
     {
-        /// <summary>One color per line: RRGGBB with optional '#', case-insensitive; blank lines are ignored.</summary>
         public static RetroPaletteImportResult ParseHex(string text, string source = "HEX")
         {
             var result = new RetroPaletteImportResult { Source = source };
@@ -55,10 +53,6 @@ namespace RetroPSX.Editor
             return result;
         }
 
-        /// <summary>
-        /// Unique RGB colors in reading order (top row first, left to right). Fully transparent pixels are skipped.
-        /// The bytes are decoded in memory, so the texture's import settings are never touched.
-        /// </summary>
         public static RetroPaletteImportResult ParsePng(byte[] bytes, string source = "PNG")
         {
             var result = new RetroPaletteImportResult { Source = source };

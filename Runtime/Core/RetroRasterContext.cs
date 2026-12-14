@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RetroPSX
 {
-    /// <summary>Immutable per-camera description of the canonical retro pixel grid.</summary>
     public readonly struct RetroRasterContext
     {
         public RetroRasterContext(Vector2Int sourceSize, Vector2Int internalSize, RectInt viewport, RetroPresentationMode presentationMode)

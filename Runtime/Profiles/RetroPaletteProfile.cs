@@ -3,10 +3,6 @@ using UnityEngine;
 
 namespace RetroPSX
 {
-    /// <summary>
-    /// Ordered list of LDR sRGB colors used by Palette Mapping. Alpha is ignored: palettes never change transparency.
-    /// Duplicates are allowed; the first occurrence wins ties.
-    /// </summary>
     [CreateAssetMenu(menuName = "RetroPSX/Profiles/Palette", fileName = "RetroPaletteProfile")]
     public sealed class RetroPaletteProfile : ScriptableObject
     {
@@ -37,7 +33,6 @@ namespace RetroPSX
                 colors[index] = Sanitize(colors[index]);
         }
 
-        /// <summary>Linear RGB and OKLab arrays sized <see cref="MaxColors"/>, rebuilt only when the colors change.</summary>
         internal bool TryGetShaderData(out int count, out Vector4[] linear, out Vector4[] oklab)
         {
             count = IsValid ? Count : 0;

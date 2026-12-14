@@ -2,9 +2,6 @@ using UnityEngine;
 
 namespace RetroPSX
 {
-    /// <summary>
-    /// CPU mirror of RetroPSXFinalColor.hlsl, used by Inspector previews and tests. Keep both in sync.
-    /// </summary>
     public static class RetroPSXColorMath
     {
         public static float LinearToSrgb(float value)
@@ -23,7 +20,6 @@ namespace RetroPSX
 
         public static float Luminance(Vector3 linear) => 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
 
-        /// <summary>Normalized threshold in (0, 1) for the procedural patterns; texture patterns return 0.5 here.</summary>
         public static float DitherThreshold(RetroDitherMode mode, int x, int y)
         {
             int cx = x & 3, cy = y & 3;
@@ -55,10 +51,6 @@ namespace RetroPSX
             }
         }
 
-        /// <summary>
-        /// Threshold for any mode. Texture patterns tile per pixel like the shader (LOAD, no filtering);
-        /// they need a readable texture on the CPU, otherwise 0.5 (no dither) is returned.
-        /// </summary>
         public static float DitherThreshold(RetroDitherMode mode, int x, int y, Texture2D pattern)
         {
             if (mode is not (RetroDitherMode.Custom or RetroDitherMode.BlueNoise))
@@ -167,7 +159,6 @@ namespace RetroPSX
             }
         }
 
-        /// <summary>Ordered choice within the pair, anchored to palette order so the pattern stays continuous where the nearest color flips.</summary>
         public static int PickPaletteColor(int first, int second, float towardSecond, float threshold)
         {
             if (second == first)
@@ -185,7 +176,6 @@ namespace RetroPSX
             return SrgbToLinear(Vector3.Lerp(LinearToSrgb(original), LinearToSrgb(processed), strength));
         }
 
-        /// <summary>Artistic stage of the final color for one pixel, with the profile's dither patterns.</summary>
         public static Vector3 ApplyArtistic(Vector3 linear, RetroColorProfile profile, int x, int y)
         {
             if (profile == null || (!profile.PosterizeActive && !profile.PaletteActive))

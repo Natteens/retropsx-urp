@@ -4,7 +4,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace RetroPSX.Rendering
 {
-    /// <summary>Coordinates the RetroPSX material state and image passes for each eligible camera.</summary>
     public sealed class RetroPSXRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private RetroPSXPipelineProfile profile;
@@ -15,8 +14,10 @@ namespace RetroPSX.Rendering
         private Material volumetricMaterial;
         private Material volumetricCompositeMaterial;
         private Material crtMaterial;
+        private Material meshLightMaterial;
         private RetroPSXGlobalSetupPass setupPass;
         private RetroPSXGlobalSetupPass resetPass;
+        private RetroPSXAtmospherePass atmospherePass;
         private RetroPSXPostPass postPass;
         private RetroPSXNativeUIPass nativeUIPass;
 
@@ -24,13 +25,14 @@ namespace RetroPSX.Rendering
 
         public override void Create()
         {
-            DestroyMaterials();
+            ReleaseResources();
             RetroPSXShaderResources shaders = RetroPSXShaderResources.Instance;
             resolveMaterial = CreateMaterial(shaders != null ? shaders.Resolve : null);
             presentationMaterial = CreateMaterial(shaders != null ? shaders.Presentation : null);
             volumetricMaterial = CreateMaterial(shaders != null ? shaders.Volumetric : null);
             volumetricCompositeMaterial = CreateMaterial(shaders != null ? shaders.VolumetricComposite : null);
             crtMaterial = CreateMaterial(shaders != null ? shaders.CRT : null);
+            meshLightMaterial = CreateMaterial(shaders != null ? shaders.MeshLight : null);
 
             setupPass = new RetroPSXGlobalSetupPass("RetroPSX / Material Globals")
             {
@@ -40,9 +42,12 @@ namespace RetroPSX.Rendering
             {
                 renderPassEvent = RenderPassEvent.AfterRendering
             };
-            postPass = new RetroPSXPostPass(resolveMaterial, presentationMaterial, volumetricMaterial, volumetricCompositeMaterial, crtMaterial)
+            atmospherePass = new RetroPSXAtmospherePass(volumetricMaterial, volumetricCompositeMaterial, meshLightMaterial, shaders != null ? shaders.Fog3D : null)
             {
-                // After URP post-processing: bloom and tonemapping need the HDR color the retro resolve clamps to 0..1.
+                renderPassEvent = RenderPassEvent.BeforeRenderingTransparents
+            };
+            postPass = new RetroPSXPostPass(resolveMaterial, presentationMaterial, crtMaterial)
+            {
                 renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing
             };
             nativeUIPass = new RetroPSXNativeUIPass
@@ -68,15 +73,20 @@ namespace RetroPSX.Rendering
                     renderingData.cameraData.isAlphaOutputEnabled,
                     renderingData.cameraData.resolveFinalTarget)
                 : default;
-            bool volumetrics = profileReady && profile.Volumetrics.Enabled && !overlay;
             setupPass.SetProfile(policy.WorldEffects ? profile : null, policy.FullPipeline);
             renderer.EnqueuePass(setupPass);
 
-            bool needsImagePass = policy.FullPipeline || (policy.WorldEffects && volumetrics);
-            if (needsImagePass && postPass != null && postPass.HasRequiredMaterials)
+            if (policy.WorldEffects && !overlay && atmospherePass != null && atmospherePass.HasRequiredMaterials(profile))
             {
-                postPass.SetProfile(profile, policy.FullPipeline, policy.PreserveAlpha, volumetrics);
-                postPass.ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth);
+                atmospherePass.SetProfile(profile, policy.FullPipeline, policy.PreserveAlpha);
+                atmospherePass.ConfigureInput(ScriptableRenderPassInput.Depth);
+                renderer.EnqueuePass(atmospherePass);
+            }
+
+            if (policy.FullPipeline && postPass != null && postPass.HasRequiredMaterials(profile))
+            {
+                postPass.SetProfile(profile, policy.PreserveAlpha);
+                postPass.ConfigureInput(ScriptableRenderPassInput.Depth);
                 renderer.EnqueuePass(postPass);
             }
 
@@ -97,7 +107,7 @@ namespace RetroPSX.Rendering
 
         protected override void Dispose(bool disposing)
         {
-            DestroyMaterials();
+            ReleaseResources();
             base.Dispose(disposing);
         }
 
@@ -106,18 +116,22 @@ namespace RetroPSX.Rendering
             return shader != null ? CoreUtils.CreateEngineMaterial(shader) : null;
         }
 
-        private void DestroyMaterials()
+        private void ReleaseResources()
         {
+            atmospherePass?.Dispose();
+            atmospherePass = null;
             CoreUtils.Destroy(resolveMaterial);
             CoreUtils.Destroy(presentationMaterial);
             CoreUtils.Destroy(volumetricMaterial);
             CoreUtils.Destroy(volumetricCompositeMaterial);
             CoreUtils.Destroy(crtMaterial);
+            CoreUtils.Destroy(meshLightMaterial);
             resolveMaterial = null;
             presentationMaterial = null;
             volumetricMaterial = null;
             volumetricCompositeMaterial = null;
             crtMaterial = null;
+            meshLightMaterial = null;
         }
     }
 }

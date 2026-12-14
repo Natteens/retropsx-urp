@@ -34,6 +34,25 @@ namespace RetroPSX.Tests
             Assert.That(shaders.Volumetric?.name, Is.EqualTo("Hidden/RetroPSX/VolumetricRaymarch"));
             Assert.That(shaders.VolumetricComposite?.name, Is.EqualTo("Hidden/RetroPSX/VolumetricComposite"));
             Assert.That(shaders.CRT?.name, Is.EqualTo("Hidden/RetroPSX/CRT"));
+            Assert.That(shaders.MeshLight?.name, Is.EqualTo("Hidden/RetroPSX/MeshLight"));
+            Assert.That(shaders.Fog3D, Is.Not.Null);
+            Assert.That(shaders.Fog3D.HasKernel("Simulate"), Is.True);
+        }
+
+        [Test]
+        public void AtmosphereShadersNeverQuantizeOrBandTheRay()
+        {
+            PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
+            Assert.That(package, Is.Not.Null);
+            string shaders = Path.Combine(package.resolvedPath, "Runtime", "Shaders", "Atmosphere");
+            string composite = File.ReadAllText(Path.Combine(shaders, "RetroPSXVolumetricComposite.shader"));
+            string raymarch = File.ReadAllText(Path.Combine(shaders, "RetroPSXVolumetricRaymarch.shader"));
+
+            StringAssert.DoesNotContain("RetroPSX_ApplyFinalImagePrecision", composite);
+            StringAssert.DoesNotContain("RetroPSX_ApplyArtisticColor", composite);
+            StringAssert.DoesNotContain("bandCount", raymarch);
+            StringAssert.DoesNotContain("bands", raymarch);
+            StringAssert.Contains("RetroPSX_PSXRayOffset", raymarch);
         }
 
         [TestCase("Raster/RetroPSXResolve.shader", "_RetroPreserveAlpha > 0.5 ? original.a : 1.0")]

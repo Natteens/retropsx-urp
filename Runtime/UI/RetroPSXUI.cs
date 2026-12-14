@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RetroPSX
 {
-    /// <summary>Marks a world-space UI Toolkit renderer as Native or Retro presentation content.</summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("RetroPSX/UI Rendering")]

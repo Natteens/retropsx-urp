@@ -26,8 +26,6 @@ namespace RetroPSX.Tests
             }
         }
 
-        // Ground seen at a grazing angle changes depth far more than any fixed relative tolerance per
-        // volume texel. It must keep its own scattering instead of falling back to an unfogged band.
         [Test]
         public void GrazingGroundKeepsItsScattering([Values(false, true)] bool pixelated)
         {
@@ -37,8 +35,6 @@ namespace RetroPSX.Tests
                 Assert.That(pixels[y * Width + x].r, Is.EqualTo(0.35f).Within(0.005f), $"Missing scattering at ({x}, {y}).");
         }
 
-        // A surface thinner than a volume texel has no sample of its own. It receives the nearest
-        // sample's medium rescaled to its own distance, never that sample's full scattering.
         [Test]
         public void ThinSurfaceRescalesNearestMedium([Values(false, true)] bool pixelated)
         {
@@ -77,7 +73,6 @@ namespace RetroPSX.Tests
                     color.SetPixel(x, y, new Color(0.1f, 0.1f, 0.1f, alpha(x)));
                     depth.SetPixel(x, y, new Color(inverseDepth(x, y), 0, 0, 1));
                 }
-                // Each volume texel is marched against depth pixel (texel + 0.5) * Divisor - 1.
                 for (int y = 0; y < Height / Divisor; y++)
                 for (int x = 0; x < Width / Divisor; x++)
                     volume.SetPixel(x, y, volumeAt(x * Divisor + Divisor / 2 - 1, y * Divisor + Divisor / 2 - 1));

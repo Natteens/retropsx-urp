@@ -45,7 +45,7 @@ namespace RetroPSX.Tests
             var colors = new[] { new Color32(255, 0, 0, 255), new Color32(0, 255, 0, 255), new Color32(0, 0, 255, 255), new Color32(9, 9, 9, 255) };
             var pixels = new Color32[4];
             for (int index = 0; index < 4; index++)
-                pixels[width == 1 ? 3 - index : index] = colors[index]; // GetPixels32 rows run bottom-up.
+                pixels[width == 1 ? 3 - index : index] = colors[index];
             RetroPaletteImportResult result = RetroPaletteImport.ParsePng(Encode(pixels, width, height));
             Assert.That(result.CanApply, Is.True, string.Join("\n", result.Errors));
             Assert.That(result.Colors, Is.EqualTo(colors));
@@ -54,7 +54,6 @@ namespace RetroPSX.Tests
         [Test]
         public void PngSwatchGridSkipsTransparentAndDeduplicates()
         {
-            // 4x2 image of 2x1 blocks, top row: red red | transparent transparent; bottom row: blue blue | red red.
             var clear = new Color32(0, 0, 0, 0);
             Color32 red = new(200, 10, 10, 255), blue = new(10, 10, 200, 255);
             var pixels = new[] { blue, blue, red, red, red, red, clear, clear };

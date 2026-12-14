@@ -7,7 +7,6 @@ using Object = UnityEngine.Object;
 
 namespace RetroPSX.Tests
 {
-    // Renders the real Resolve and Volumetric Composite shaders and reads the result back.
     public sealed class RetroPSXFinalColorGpuTests
     {
         const int Width = 64, Height = 8;
@@ -38,7 +37,6 @@ namespace RetroPSX.Tests
         }
 
         [TestCase(Resolve)]
-        [TestCase(Composite)]
         public void LegacyFinalPrecisionMatchesTheOriginalFormula(string shader)
         {
             Color[] input = Gradient();
@@ -56,7 +54,6 @@ namespace RetroPSX.Tests
         }
 
         [TestCase(Resolve, 5)]
-        [TestCase(Composite, 5)]
         [TestCase(Resolve, 3)]
         public void RgbPosterizeOutputsExactLevels(string shader, int levels)
         {
@@ -99,7 +96,6 @@ namespace RetroPSX.Tests
         }
 
         [TestCase(Resolve, RetroDitherMode.Bayer4x4)]
-        [TestCase(Composite, RetroDitherMode.Bayer4x4)]
         [TestCase(Resolve, RetroDitherMode.Bayer2x2)]
         [TestCase(Resolve, RetroDitherMode.PSX)]
         public void PaletteDitherAtFullStrengthPreservesTransparentTexelsAndMapsVisibleColors(string shader, RetroDitherMode dither)
@@ -174,7 +170,7 @@ namespace RetroPSX.Tests
         }
 
         [Test]
-        public void ResolveAndCompositeProduceIdenticalArtisticOutput()
+        public void CompositeNeverQuantizesOrRecolorsTheHdrImage()
         {
             RetroPaletteProfile palette = RetroPSXArtisticColorTests.Palette("0B0D19", "1C2338", "343E60", "656F8F", "999BB8", "D9D6E4");
             RetroColorProfile profile = RetroPSXArtisticColorTests.Profile(p =>
@@ -190,19 +186,21 @@ namespace RetroPSX.Tests
             try
             {
                 Color[] input = Random();
-                Color[] resolve = Render(Resolve, input, m => Configure(m, profile));
-                Color[] composite = Render(Composite, input, m => Configure(m, profile));
+                Color[] composite = Render(Composite, input, m =>
+                {
+                    m.SetVector("_RetroPSXColorBits", new Vector4(5, 5, 5, 1));
+                    m.SetVector("_RetroFinalColorParams", new Vector4(1, (float)RetroDitherMode.Bayer4x4, 1, 0));
+                    Configure(m, profile);
+                });
                 for (int index = 0; index < input.Length; index++)
-                    AssertColor(composite[index], resolve[index], 1e-5f, index);
+                    AssertColor(composite[index], input[index], 1e-4f, index);
             }
             finally { Object.DestroyImmediate(profile); Object.DestroyImmediate(palette); }
         }
 
         [TestCase(Resolve)]
-        [TestCase(Composite)]
         public void FinalImageTexturePatternTilesPerInternalPixel(string shader)
         {
-            // A 4x1 pattern must repeat every 4 pixels (it used to be stretched over the whole image).
             var pattern = new Texture2D(4, 1, TextureFormat.R8, false, true) { filterMode = FilterMode.Point };
             pattern.SetPixels32(new[] { new Color32(0, 0, 0, 255), new Color32(64, 0, 0, 255), new Color32(128, 0, 0, 255), new Color32(192, 0, 0, 255) });
             pattern.Apply();
@@ -227,7 +225,6 @@ namespace RetroPSX.Tests
         }
 
         [TestCase(Resolve)]
-        [TestCase(Composite)]
         public void DefaultBlueNoisePaletteDitherStaysInPaletteAndFollowsTheMixFactor(string shader)
         {
             RetroPaletteProfile palette = RetroPSXArtisticColorTests.Palette("000000", "808080", "FFFFFF");
@@ -260,7 +257,6 @@ namespace RetroPSX.Tests
                     Assert.That(match, Is.GreaterThanOrEqualTo(0), $"Off-palette pixel {color}.");
                     if (match == second) alternate++;
                 }
-                // 512 pixels of a 64x64 tile: blue noise holds the ratio closely even on a partial tile.
                 Assert.That(alternate / (float)output.Length, Is.EqualTo(t).Within(0.06f));
             }
             finally { Object.DestroyImmediate(profile); Object.DestroyImmediate(palette); }
@@ -282,7 +278,6 @@ namespace RetroPSX.Tests
             {
                 Color[] input = Gradient();
                 Color[] output = Render(Resolve, input, m => Configure(m, profile));
-                // Readback rows may be flipped relative to SV_Position: accept either orientation, but every pixel must match one.
                 int bestMismatches = int.MaxValue;
                 foreach (bool flipped in new[] { false, true })
                 {
@@ -395,7 +390,6 @@ namespace RetroPSX.Tests
                 material.SetTexture("_RetroBlueNoise", Texture2D.grayTexture);
                 material.SetFloat("_RetroPreserveAlpha", 1);
                 configure(material);
-                // The composite reads color bits from the global set by the setup pass.
                 Shader.SetGlobalVector("_RetroPSXColorBits", material.GetVector("_RetroPSXColorBits"));
                 Shader.SetGlobalTexture("_CameraDepthTexture", depth);
                 Shader.SetGlobalVector("_ZBufferParams", new Vector4(0, 0, 1, 0));

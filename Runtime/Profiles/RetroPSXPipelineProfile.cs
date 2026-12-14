@@ -29,7 +29,6 @@ namespace RetroPSX
         public RetroDisplayProfile Display => display;
         public RetroDebugProfile Debug => debug;
         public RetroUIProfile UI => ui;
-        // UI composition is optional so profiles created before the UI module continue to render normally.
         public bool IsComplete => raster != null && geometry != null && color != null && lighting != null && fog != null && volumetrics != null && display != null && debug != null;
     }
 }

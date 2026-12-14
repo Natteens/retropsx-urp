@@ -17,84 +17,139 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "../Includes/RetroPSXColor.hlsl"
+            #include "../Includes/RetroPSXCore.hlsl"
+            #include "../Includes/RetroPSXNoise.hlsl"
             #include "../Includes/RetroPSXShadows.hlsl"
+
+            #define RETRO_FOUR_PI 12.56637
+            #define RETRO_MAX_ANISOTROPY 0.8
+            #define RETRO_MIN_TRANSMITTANCE 0.01
+            #define RETRO_FOG_EDGE_CELLS 2.0
+            #define RETRO_FOG_SKY_DISTANCE 10000.0
+            #define RETRO_LIGHT_POINT 0
+            #define RETRO_LIGHT_SPOT 1
+            #define RETRO_LIGHT_SHAFT 2
+            #define RETRO_TEMPORAL_PERIOD 4
+            #define RETRO_DEBUG_LIGHT_VISIBILITY 10
+
+            struct RetroVolumetricLightData
+            {
+                float4 positionRange;
+                float4 directionAngle;
+                float4 colorDensity;
+                float4 parameters;
+                float4 patternTransform;
+                float4 patternParams;
+                float4 patternExtra;
+                float4 stylization;
+                float4 shaftShape;
+                float4 sourceTint;
+                float4 endTint;
+                float4 right;
+            };
+
+            struct RetroLocalFogVolumeData
+            {
+                float4 positionRadius;
+                float4 halfExtentsDensity;
+                float4 rotation;
+                float4 colorEdge;
+                float4 noiseParams;
+                float4 scrollTime;
+            };
 
             float4 _RetroVolumeParams0;
             float4 _RetroVolumeParams1;
             float4 _RetroVolumeParams2;
             float4 _RetroVolumeParams3;
             float4 _RetroVolumeTexelSize;
-            float4 _RetroSunShaftParams;
-            float4 _RetroDirectionalVolumeStyle;
+            float4 _RetroSunParams;
             half4 _RetroDirectionalVolumeTint;
             half4 _RetroVolumeAmbient;
             float4 _RetroPSXMainLightDirection;
             half4 _RetroPSXMainLightColor;
+            float4 _RetroFogVolumeParams0;
+            float4 _RetroFogVolumeParams1;
+            half4 _RetroFogVolumeColor;
+            float4 _RetroFogGridOrigin;
+            float4 _RetroFogGridSize;
             int _RetroLocalLightCount;
-            float4 _RetroLocalLightPosRange[4];
-            float4 _RetroLocalLightDirAngle[4];
-            float4 _RetroLocalLightColorDensity[4];
-            float4 _RetroLocalLightParams[4];
-            float4 _RetroLocalPatternTransform[4];
-            float4 _RetroLocalPatternParams[4];
-            float4 _RetroLocalPatternExtra[4];
-            float4 _RetroLocalLightStylization[4];
-            float4 _RetroLocalShaftShape[4];
-            float4 _RetroShaftSourceTint[4];
-            float4 _RetroShaftEndTint[4];
-            float4 _RetroShaftRight[4];
+            StructuredBuffer<RetroVolumetricLightData> _RetroVolumetricLights;
+            int _RetroLocalFogVolumeCount;
+            StructuredBuffer<RetroLocalFogVolumeData> _RetroLocalFogVolumes;
+            TEXTURE3D(_RetroFogField);
             TEXTURE2D(_RetroPattern0); SAMPLER(sampler_RetroPattern0);
             TEXTURE2D(_RetroPattern1); SAMPLER(sampler_RetroPattern1);
             TEXTURE2D(_RetroPattern2); SAMPLER(sampler_RetroPattern2);
             TEXTURE2D(_RetroPattern3); SAMPLER(sampler_RetroPattern3);
 
-            // Must match the composite: picks one depth pixel per volume texel, away from the pixel
-            // boundaries that even resolution ratios would otherwise leave to rounding.
             float2 VolumeDepthUV(float2 volumePixel)
             {
                 return (floor((volumePixel + 0.5) * _ScreenSize.xy * _RetroVolumeTexelSize.xy - 0.25) + 0.5) * _ScreenSize.zw;
             }
 
-            float Hash12(float2 p)
-            {
-                float3 p3 = frac(float3(p.xyx) * 0.1031);
-                p3 += dot(p3, p3.yzx + 33.33);
-                return frac((p3.x + p3.y) * p3.z);
-            }
-
             float PhaseHG(float cosine, float g)
             {
-                g = clamp(g, -0.8, 0.8);
+                g = clamp(g, -RETRO_MAX_ANISOTROPY, RETRO_MAX_ANISOTROPY);
                 cosine = clamp(cosine, -1.0, 1.0);
                 float g2 = g * g;
                 float phaseBase = max(1.0 + g2 - 2.0 * g * cosine, 1e-4);
-                return (1.0 - g2) / max(12.56637 * pow(phaseBase, 1.5), 1e-4);
+                return (1.0 - g2) / max(RETRO_FOUR_PI * pow(phaseBase, 1.5), 1e-4);
             }
 
-            float SamplePatternTexture(int index, float2 uv)
+            float FogHeight(float y)
+            {
+                return exp(-_RetroFogVolumeParams0.z * max(y - _RetroFogVolumeParams0.y, 0.0));
+            }
+
+            float2 FogFieldSample(float3 positionWS)
+            {
+                float2 analytic = float2(FogHeight(positionWS.y), 1.0);
+                if (_RetroFogGridSize.w < 0.5)
+                    return analytic;
+                float3 uvw = (positionWS - _RetroFogGridOrigin.xyz) / (_RetroFogGridSize.xyz * _RetroFogGridOrigin.w);
+                float3 edgeCells = min(uvw, 1.0 - uvw) * _RetroFogGridSize.xyz;
+                float blend = saturate(min(edgeCells.x, min(edgeCells.y, edgeCells.z)) / RETRO_FOG_EDGE_CELLS);
+                if (blend <= 0.0)
+                    return analytic;
+                float2 field = SAMPLE_TEXTURE3D_LOD(_RetroFogField, sampler_LinearClamp, uvw, 0.0).rg;
+                return lerp(analytic, field, blend);
+            }
+
+            float FogOpticalDepth(float3 start, float3 end)
+            {
+                float segment = length(end - start);
+                float heightDelta = (end.y - start.y) * _RetroFogVolumeParams0.z;
+                float startHeight = FogHeight(start.y);
+                float endHeight = FogHeight(end.y);
+                float average = abs(heightDelta) > 1e-3 ? (startHeight - endHeight) / heightDelta : 0.5 * (startHeight + endHeight);
+                return _RetroFogVolumeParams0.x * segment * max(average, 0.0);
+            }
+
+            float SamplePatternTexture(int slot, float2 uv)
             {
                 float value = 1.0;
-                if (index == 0)
+                if (slot == 0)
                     value = SAMPLE_TEXTURE2D_LOD(_RetroPattern0, sampler_RetroPattern0, uv, 0.0).r;
-                else if (index == 1)
+                else if (slot == 1)
                     value = SAMPLE_TEXTURE2D_LOD(_RetroPattern1, sampler_RetroPattern1, uv, 0.0).r;
-                else if (index == 2)
+                else if (slot == 2)
                     value = SAMPLE_TEXTURE2D_LOD(_RetroPattern2, sampler_RetroPattern2, uv, 0.0).r;
-                else if (index == 3)
+                else if (slot == 3)
                     value = SAMPLE_TEXTURE2D_LOD(_RetroPattern3, sampler_RetroPattern3, uv, 0.0).r;
                 return value;
             }
 
-            float Pattern(int index, float3 positionWS, float3 relative, float range, float3 direction)
+            float Pattern(RetroVolumetricLightData light, float3 positionWS, float3 relative)
             {
-                int type = (int)_RetroLocalLightParams[index].z;
+                int type = (int)light.parameters.z;
                 if (type == 0)
                     return 1.0;
 
-                float mapping = _RetroLocalPatternExtra[index].y;
+                float range = light.positionRange.w;
+                float3 direction = light.directionAngle.xyz;
                 float2 uv;
-                if (mapping < 0.5)
+                if (light.patternExtra.y < 0.5)
                     uv = positionWS.xz;
                 else
                 {
@@ -103,40 +158,37 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     float3 up = cross(direction, right);
                     uv = float2(dot(relative, right), dot(relative, up)) / max(range, 1e-3) + 0.5;
                 }
-                float4 transform = _RetroLocalPatternTransform[index];
-                uv = uv * transform.xy + transform.zw;
-                float distortion = _RetroLocalLightParams[index].w;
-                uv += (float2(Hash12(positionWS.xy), Hash12(positionWS.zy)) - 0.5) * distortion * 0.08;
-                float angle = _RetroLocalPatternParams[index].x;
+                uv = uv * light.patternTransform.xy + light.patternTransform.zw;
+                uv += (float2(RetroPSX_Hash12(positionWS.xy), RetroPSX_Hash12(positionWS.zy)) - 0.5) * light.parameters.w * 0.08;
+                float angle = light.patternParams.x;
                 float2 centered = uv - 0.5;
                 float sine = sin(angle);
                 float cosine = cos(angle);
                 uv = float2(centered.x * cosine - centered.y * sine, centered.x * sine + centered.y * cosine) + 0.5;
 
                 float value = 1.0;
-                if (type == 1) value = 0.5 + 0.5 * sin(uv.x * 6.28318);
+                if (type == 1) value = 0.5 + 0.5 * sin(uv.x * TWO_PI);
                 else if (type == 2) value = fmod(floor(uv.x * 8.0) + floor(uv.y * 8.0), 2.0);
                 else if (type == 3) value = saturate(1.0 - length(uv - 0.5) * 2.0);
-                else if (type == 4) value = Hash12(floor(uv * 64.0));
-                else if (type == 5) value = SamplePatternTexture(index, uv);
+                else if (type == 4) value = RetroPSX_Hash12(floor(uv * 64.0));
+                else if (type == 5) value = SamplePatternTexture((int)light.endTint.w, uv);
 
-                float4 parameters = _RetroLocalPatternParams[index];
-                value = pow(saturate(value), max(parameters.y, 0.01));
-                value = smoothstep(parameters.z - parameters.w, parameters.z + parameters.w, value);
-                if (_RetroLocalPatternExtra[index].x > 0.5) value = 1.0 - value;
-                float blinkRate = _RetroLocalPatternExtra[index].z;
-                if (blinkRate > 0.0)
-                    value *= step(frac(_Time.y * blinkRate), _RetroLocalPatternExtra[index].w);
+                value = pow(saturate(value), max(light.patternParams.y, 0.01));
+                value = smoothstep(light.patternParams.z - light.patternParams.w, light.patternParams.z + light.patternParams.w, value);
+                if (light.patternExtra.x > 0.5) value = 1.0 - value;
                 return value;
             }
 
-            half4 LocalShadowParams(int lightIndex)
+            bool Blinked(RetroVolumetricLightData light)
             {
-                float4 style = _RetroLocalLightStylization[lightIndex];
-                if (style.w < 0.5)
+                return light.patternExtra.z > 0.0 && frac(_Time.y * light.patternExtra.z) > light.patternExtra.w;
+            }
+
+            half4 LocalShadowParams(RetroVolumetricLightData light)
+            {
+                if (light.stylization.w < 0.5)
                     return half4(0.0, 0.0, 0.0, -2.0);
-                // A light requesting shadows without an atlas slice contributes no scattering.
-                return style.z >= 0.0 ? GetRetroPSXAdditionalLightShadowParams((int)style.z) : half4(0.0, 0.0, 0.0, -1.0);
+                return light.stylization.z >= 0.0 ? GetRetroPSXAdditionalLightShadowParams((int)light.stylization.z) : half4(0.0, 0.0, 0.0, -1.0);
             }
 
             float LocalShadow(float3 positionWS, float3 relative, half4 shadowParams)
@@ -158,7 +210,6 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 exit = min(exit, sphereCenter + radius);
                 if (exit <= entry) return false;
 
-                // Rebase within the range sphere before solving the double cone, then keep its forward lobe.
                 origin += entry * ray;
                 float interval = exit - entry;
                 float height = dot(origin, cone.xyz);
@@ -228,20 +279,15 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 return exit > entry;
             }
 
-            float3 MarchShaft(int index, float3 rayOrigin, float3 ray, float nearDistance, float farDistance,
-                float fogDistance, float fogTransmittance, int steps, float dither,
-                inout float visibilitySum, inout float visibilityWeight)
+            float3 MarchShaft(int index, RetroVolumetricLightData light, float3 rayOrigin, float3 ray, float nearDistance, float farDistance,
+                float fogRate, int steps, float rayOffset, inout float visibilitySum, inout float visibilityWeight)
             {
-                float4 source = _RetroLocalLightPosRange[index];
-                float4 lightColor = _RetroLocalLightColorDensity[index];
-                if (source.w <= 1e-4 || lightColor.w <= 0.0 || !any(lightColor.rgb > 0.0))
+                float4 source = light.positionRange;
+                float4 lightColor = light.colorDensity;
+                if (source.w <= 1e-4 || lightColor.w <= 0.0 || !any(lightColor.rgb > 0.0) || Blinked(light))
                     return 0.0;
 
-                float4 patternExtra = _RetroLocalPatternExtra[index];
-                if (patternExtra.z > 0.0 && frac(_Time.y * patternExtra.z) > patternExtra.w)
-                    return 0.0;
-
-                float4 cone = _RetroLocalLightDirAngle[index];
+                float4 cone = light.directionAngle;
                 float entry = nearDistance / source.w;
                 float exit = farDistance / source.w;
                 float3 localOrigin = (rayOrigin - source.xyz) / source.w;
@@ -249,12 +295,11 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     return 0.0;
 
                 float tangent = sqrt(max(0.0, 1.0 - cone.w * cone.w)) / max(cone.w, 1e-4);
-                float4 facet = _RetroShaftRight[index];
+                float4 facet = light.right;
                 float3 up = cross(cone.xyz, facet.xyz);
                 float apothem = lerp(1.0, 0.70710678, facet.w);
                 if (facet.w > 0.0)
                 {
-                    // At full faceting the four planes form a square inscribed in the original cone.
                     float3 inset = tangent * apothem * cone.xyz;
                     if (!ClipShaftPlane(localOrigin, ray,  facet.xyz - inset, entry, exit) ||
                         !ClipShaftPlane(localOrigin, ray, -facet.xyz - inset, entry, exit) ||
@@ -263,23 +308,17 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                         return 0.0;
                 }
 
-                half4 shadowParams = LocalShadowParams(index);
+                half4 shadowParams = LocalShadowParams(light);
                 if (shadowParams.w >= -1.5 && shadowParams.w < 0.0) return 0.0;
-                float4 shape = _RetroLocalShaftShape[index];
-                float4 sourceTint = _RetroShaftSourceTint[index];
-                float3 endTint = _RetroShaftEndTint[index].rgb;
+                float4 shape = light.shaftShape;
+                float4 sourceTint = light.sourceTint;
                 bool rangeRelative = sourceTint.w > 0.5;
-                // One optical depth per light range at unit density; older shafts retain their per-meter density.
                 float extinction = lightColor.w * (rangeRelative ? rcp(source.w) : 0.045);
                 float stepLength = (exit - entry) * source.w / steps;
-                float distanceAlongRay = entry * source.w + 0.5 * stepLength;
-                float bandCount = _RetroVolumeParams2.y;
-                float bandOffset = dither * shape.w;
-                float sharpness = _RetroLocalLightStylization[index].x;
-                float patternStrength = _RetroLocalLightStylization[index].y;
-                bool debugLight = _RetroPSXDebugMode == 10 && index == (int)round(_RetroVolumeParams3.z);
-                // Approximate fog optical depth along the shaft using the existing atmosphere integral.
-                float fogRate = -log(max(fogTransmittance, 1e-5)) / max(fogDistance, 1e-4);
+                float distanceAlongRay = entry * source.w + rayOffset * stepLength;
+                float sharpness = light.stylization.x;
+                float patternStrength = light.stylization.y;
+                bool debugLight = _RetroPSXDebugMode == RETRO_DEBUG_LIGHT_VISIBILITY && index == (int)round(_RetroVolumeParams3.z);
                 float throughput = 1.0;
                 float3 integral = 0.0;
 
@@ -296,17 +335,16 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     if (facet.w > 0.0)
                         radial = max(radial, max(abs(dot(relative, facet.xyz)), abs(dot(relative, up))) / (radius * apothem));
                     radial = saturate(radial);
-                    float edge = 1.0 - smoothstep(1.0 - _RetroLocalLightParams[index].y, 1.0, radial);
+                    float edge = 1.0 - smoothstep(1.0 - light.parameters.y, 1.0, radial);
                     float falloffPosition = rangeRelative ? axial01 : distance01;
                     float falloff = sharpness > 0.0 ? pow(abs(1.0 - falloffPosition), sharpness) : 1.0;
                     if (shape.y > 0.0) falloff *= smoothstep(0.0, shape.y, falloffPosition);
                     if (shape.z > 0.0) falloff *= smoothstep(0.0, shape.z, 1.0 - distance01);
                     float attenuation = edge * falloff * (1.0 - radial * shape.x);
-                    if (bandCount > 1.0)
-                        attenuation = saturate(round(attenuation * bandCount + bandOffset) / bandCount);
                     if (attenuation <= 1e-4) continue;
 
-                    attenuation *= lerp(1.0, Pattern(index, positionWS, relative, source.w, cone.xyz), patternStrength);
+                    attenuation *= lerp(1.0, Pattern(light, positionWS, relative), patternStrength);
+                    attenuation *= FogFieldSample(positionWS).y;
                     float opacity = 1.0 - exp(-extinction * attenuation * stepLength);
                     float weight = throughput * opacity;
                     float visibility = LocalShadow(positionWS, relative, shadowParams);
@@ -315,12 +353,88 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                         visibilitySum += visibility * weight;
                         visibilityWeight += weight;
                     }
-                    integral += lerp(sourceTint.rgb, endTint, axial01)
-                        * (weight * visibility * exp(-fogRate * min(distanceAlongRay, fogDistance)));
+                    integral += lerp(sourceTint.rgb, light.endTint.rgb, axial01) * (weight * visibility * exp(-fogRate * distanceAlongRay));
                     throughput *= 1.0 - opacity;
-                    if (throughput < 0.01) break;
+                    if (throughput < RETRO_MIN_TRANSMITTANCE) break;
                 }
                 return lightColor.rgb * integral * _RetroVolumeParams1.y;
+            }
+
+            float3 LocalLights(float3 positionWS, float stepLength, float density, inout float visibilitySum, inout float visibilityWeight)
+            {
+                float3 incoming = 0.0;
+                [loop]
+                for (int lightIndex = 0; lightIndex < _RetroLocalLightCount; lightIndex++)
+                {
+                    RetroVolumetricLightData light = _RetroVolumetricLights[lightIndex];
+                    if (light.parameters.x > RETRO_LIGHT_SPOT + 0.5 || Blinked(light)) continue;
+                    float3 relative = positionWS - light.positionRange.xyz;
+                    float distanceToLight = length(relative);
+                    float range = light.positionRange.w;
+                    if (distanceToLight >= range) continue;
+                    float attenuation = saturate(1.0 - distanceToLight / max(range, 1e-3));
+                    bool spot = light.parameters.x > RETRO_LIGHT_POINT + 0.5;
+                    attenuation = pow(attenuation, max(light.stylization.x, 0.25) + (spot ? 0.0 : 1.0));
+                    if (spot)
+                    {
+                        float cone = dot(relative / max(distanceToLight, 1e-4), light.directionAngle.xyz);
+                        float outer = light.directionAngle.w;
+                        attenuation *= smoothstep(outer, min(1.0, outer + light.parameters.y), cone);
+                    }
+                    attenuation *= lerp(1.0, Pattern(light, positionWS, relative), light.stylization.y);
+                    if (attenuation <= 1e-4)
+                        continue;
+                    float shadowVisibility = LocalShadow(positionWS, relative, LocalShadowParams(light));
+                    if (_RetroPSXDebugMode == RETRO_DEBUG_LIGHT_VISIBILITY && lightIndex == (int)round(_RetroVolumeParams3.z))
+                    {
+                        float debugWeight = attenuation * density * stepLength;
+                        visibilitySum += shadowVisibility * debugWeight;
+                        visibilityWeight += debugWeight;
+                    }
+                    incoming += light.colorDensity.rgb * (attenuation * shadowVisibility * light.colorDensity.w);
+                }
+                return incoming;
+            }
+
+            float3 InverseRotate(float4 rotation, float3 value)
+            {
+                float3 axis = -rotation.xyz;
+                float3 inner = cross(axis, value) + rotation.w * value;
+                return value + 2.0 * cross(axis, inner);
+            }
+
+            void SampleLocalFogVolumes(float3 positionWS, out float outDensity, out float3 outEmission, float3 sunLight, float3 locals)
+            {
+                outDensity = 0.0;
+                outEmission = 0.0;
+                [loop]
+                for (int index = 0; index < _RetroLocalFogVolumeCount; index++)
+                {
+                    RetroLocalFogVolumeData volume = _RetroLocalFogVolumes[index];
+                    float3 relative = positionWS - volume.positionRadius.xyz;
+                    if (dot(relative, relative) > volume.positionRadius.w * volume.positionRadius.w)
+                        continue;
+
+                    float3 local = InverseRotate(volume.rotation, relative);
+                    float3 halfExtents = max(volume.halfExtentsDensity.xyz, 1e-4);
+                    float3 q = abs(local) / halfExtents;
+                    if (any(q >= 1.0))
+                        continue;
+
+                    float3 edge = smoothstep(1.0, 1.0 - volume.colorEdge.w, q);
+                    float mask = edge.x * edge.y * edge.z;
+                    float height01 = saturate((local.y + halfExtents.y) / (2.0 * halfExtents.y));
+                    mask *= exp(-volume.noiseParams.z * height01 * 4.0);
+
+                    float noise = RetroPSX_Fbm3((positionWS - volume.scrollTime.xyz) * volume.noiseParams.x);
+                    float shaped = max(0.0, 1.0 + (noise - 0.5) * 2.0 * 1.4 * volume.noiseParams.y);
+                    float d = volume.halfExtentsDensity.w * mask * shaped;
+                    if (d <= 1e-5)
+                        continue;
+
+                    outDensity += d;
+                    outEmission += d * (volume.colorEdge.rgb + volume.noiseParams.w * (sunLight + locals));
+                }
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -336,156 +450,139 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                     float nearDepth = UNITY_NEAR_CLIP_VALUE;
                     bool opaque = rawDepth < 1.0;
                 #endif
-                // Sky and empty space below the map have no surface to scatter in front of.
-                if (!opaque)
+                bool fogEnabled = _RetroFogVolumeParams1.w > 0.5;
+                bool hasVolumetrics = _RetroVolumeParams0.x > 0.0 || _RetroSunParams.w > 0.0 || _RetroLocalLightCount > 0 || _RetroLocalFogVolumeCount > 0;
+                if (!opaque && !fogEnabled && !hasVolumetrics)
                     return half4(0.0, 0.0, 0.0, 1.0);
-                float3 endWS = ComputeWorldSpacePosition(uv, deviceDepth, UNITY_MATRIX_I_VP);
+
                 float3 nearWS = ComputeWorldSpacePosition(uv, nearDepth, UNITY_MATRIX_I_VP);
                 float3 rayOrigin = unity_OrthoParams.w > 0.5 ? nearWS : _WorldSpaceCameraPos;
-                float sceneDistance = length(endWS - rayOrigin);
-                // The far-plane point gives a valid direction even for depths at the near plane.
                 float3 rayDirection = SafeNormalize(ComputeWorldSpacePosition(uv, UNITY_RAW_FAR_CLIP_VALUE, UNITY_MATRIX_I_VP) - rayOrigin);
+                float sceneDistance = opaque
+                    ? length(ComputeWorldSpacePosition(uv, deviceDepth, UNITY_MATRIX_I_VP) - rayOrigin) - _RetroVolumeParams3.x
+                    : RETRO_FOG_SKY_DISTANCE;
                 if (!isfinite(sceneDistance) || any(!isfinite(rayDirection)))
                     return half4(0.0, 0.0, 0.0, 1.0);
-                // Sky and geometry beyond Max Distance integrate the same segment; the bias only
-                // pulls the end of the ray off real geometry.
-                float rayLength = min(max(sceneDistance - (opaque ? _RetroVolumeParams3.x : 0.0), 0.0), _RetroVolumeParams0.y);
+                sceneDistance = max(sceneDistance, 0.0);
+
+                float rayLength = min(sceneDistance, _RetroVolumeParams3.w);
                 int steps = max(1, (int)_RetroVolumeParams2.x);
                 float stepLength = rayLength / steps;
-                float jitter = _RetroVolumeParams2.z > 0.0
-                    ? (Hash12(input.positionCS.xy) - 0.5) * _RetroVolumeParams2.z : 0.0;
-                float dither = RetroPSX_DitherValue(3, int2(input.positionCS.xy)) * 31.0;
-                bool stylizedSun = _RetroDirectionalVolumeStyle.x > 0.5;
-                float sunIntegral = 0.0;
-                float atmosphereIntegral = 0.0;
-                // The global direction points toward the light; positive anisotropy peaks looking into it.
+                uint frame = (uint)max(_RetroVolumeParams2.z, 0.0);
+                int2 temporalShift = int2(frame % (uint)RETRO_TEMPORAL_PERIOD, (frame / (uint)RETRO_TEMPORAL_PERIOD) % (uint)RETRO_TEMPORAL_PERIOD);
+                float rayOffset = 0.5 + (RetroPSX_PSXRayOffset(int2(input.positionCS.xy) + temporalShift) - 0.5) * _RetroVolumeParams2.y;
+
+                float volumeDensity = _RetroVolumeParams0.x;
+                float shaftDensity = _RetroSunParams.w;
+                float fogDensity = fogEnabled ? _RetroFogVolumeParams0.x * (opaque ? 1.0 : _RetroFogVolumeParams1.z) : 0.0;
+                bool stylizedSun = _RetroSunParams.x > 0.5;
+                bool sampleSun = _RetroVolumeParams1.w > 1e-4 || shaftDensity > 0.0 || _RetroFogVolumeParams0.w > 0.0;
                 float phase = PhaseHG(dot(rayDirection, SafeNormalize(_RetroPSXMainLightDirection.xyz)), _RetroVolumeParams1.z);
-                // Samples are offset across one full step with an ordered pattern, turning step aliasing into stable dither.
-                float3 positionWS = rayOrigin + rayDirection * (stepLength * (0.5 + jitter + dither * _RetroSunShaftParams.z));
+                half3 sunColor = _RetroPSXMainLightColor.rgb * _RetroDirectionalVolumeTint.rgb;
+
                 float transmittance = 1.0;
                 float3 scattering = 0.0;
                 float visibilitySum = 0.0;
                 float visibilityWeight = 0.0;
-
-                float shaftDensity = _RetroSunShaftParams.x;
+                float sunIntegral = 0.0;
+                float atmosphereIntegral = 0.0;
                 float shaftThroughput = 1.0;
                 float shaftIntegral = 0.0;
                 float shadowedLength = 0.0;
-                float marchedLength = 0.0;
+                float fogOpticalDepth = 0.0;
 
                 [loop]
-                for (int stepIndex = 0; stepIndex < steps && rayLength > 0.0 && (_RetroVolumeParams0.x > 0.0 || shaftDensity > 0.0); stepIndex++)
+                for (int stepIndex = 0; stepIndex < steps && rayLength > 0.0 && (volumeDensity > 0.0 || shaftDensity > 0.0 || fogDensity > 0.0 || _RetroLocalFogVolumeCount > 0); stepIndex++)
                 {
-                    float densityShape = exp(-max(0.0, positionWS.y - _RetroVolumeParams0.z) * _RetroVolumeParams0.w);
-                    if (_RetroVolumeParams2.w > 1.0)
-                        densityShape = round(densityShape * _RetroVolumeParams2.w) / _RetroVolumeParams2.w;
-                    float density = _RetroVolumeParams0.x * densityShape;
-                    if (_RetroSunShaftParams.y > 0.0)
-                        density *= smoothstep(0.0, _RetroSunShaftParams.y, marchedLength + 0.5 * stepLength);
+                    float distanceAlongRay = (stepIndex + rayOffset) * stepLength;
+                    float3 positionWS = rayOrigin + rayDirection * distanceAlongRay;
+                    float marchedLength = stepIndex * stepLength;
 
-                    float sampleWeight = transmittance * density * stepLength;
-                    float3 incoming = _RetroVolumeAmbient.rgb;
-                    if (_RetroVolumeParams1.w > 1e-4 || shaftDensity > 0.0)
+                    float volume = distanceAlongRay <= _RetroVolumeParams0.y
+                        ? volumeDensity * exp(-max(0.0, positionWS.y - _RetroVolumeParams0.z) * _RetroVolumeParams0.w)
+                        : 0.0;
+                    if (_RetroVolumeParams2.w > 0.0)
+                        volume *= smoothstep(0.0, _RetroVolumeParams2.w, distanceAlongRay);
+
+                    float2 field = fogDensity > 0.0 ? FogFieldSample(positionWS) : float2(0.0, 1.0);
+                    float fog = fogDensity * field.x;
+                    if (_RetroFogVolumeParams1.x > 0.0)
+                        fog *= smoothstep(0.0, _RetroFogVolumeParams1.x, distanceAlongRay);
+                    float lightMask = field.y;
+
+                    float mainShadow = sampleSun ? SampleRetroPSXMainLightVolumeShadow(positionWS, _RetroSunParams.z) : 1.0;
+                    float3 sunLight = sunColor * (phase * mainShadow * lightMask);
+                    float3 locals = _RetroLocalLightCount > 0
+                        ? LocalLights(positionWS, stepLength, volume, visibilitySum, visibilityWeight) * lightMask
+                        : 0.0;
+
+                    if (shaftDensity > 0.0)
                     {
-                        float mainShadow = SampleRetroPSXMainLightVolumeShadow(positionWS, _RetroDirectionalVolumeStyle.w);
-                        incoming *= lerp(_RetroVolumeAmbient.a, 1.0, mainShadow);
-                        if (shaftDensity > 0.0)
-                        {
-                            // Sunlit air has its own medium, attenuated by the atmosphere in front. Each lit
-                            // sample is weighted by how much of the ray before it was shadowed: a beam seen
-                            // from shadowed air reads fully, open sunlit air in front of the camera adds no veil.
-                            float opacity = 1.0 - exp(-shaftDensity * mainShadow * stepLength);
-                            float shadowedBefore = (shadowedLength + (1.0 - mainShadow) * 0.5 * stepLength)
-                                / (marchedLength + 0.5 * stepLength);
-                            shaftIntegral += shaftThroughput * opacity * transmittance * shadowedBefore;
-                            shaftThroughput *= 1.0 - opacity;
-                            shadowedLength += (1.0 - mainShadow) * stepLength;
-                        }
+                        float lit = mainShadow * lightMask;
+                        float opacity = 1.0 - exp(-shaftDensity * lit * stepLength);
+                        float shadowedBefore = (shadowedLength + (1.0 - lit) * 0.5 * stepLength) / (marchedLength + 0.5 * stepLength);
+                        shaftIntegral += shaftThroughput * opacity * transmittance * shadowedBefore;
+                        shaftThroughput *= 1.0 - opacity;
+                        shadowedLength += (1.0 - lit) * stepLength;
+                    }
+
+                    float localFogDensity = 0.0;
+                    float3 localFogScattering = 0.0;
+                    if (_RetroLocalFogVolumeCount > 0)
+                        SampleLocalFogVolumes(positionWS, localFogDensity, localFogScattering, sunLight, locals);
+
+                    float extinction = volume * _RetroVolumeParams1.x + fog + localFogDensity;
+                    if (extinction > 1e-6)
+                    {
+                        float3 volumeIncoming = _RetroVolumeAmbient.rgb * lerp(_RetroVolumeAmbient.a, 1.0, mainShadow) + locals;
+                        if (!stylizedSun)
+                            volumeIncoming += sunLight * _RetroVolumeParams1.w;
+                        float3 fogEmission = _RetroFogVolumeColor.rgb + _RetroFogVolumeParams0.w * (sunLight + locals);
+                        float stepTransmittance = exp(-extinction * stepLength);
+                        float integral = transmittance * (1.0 - stepTransmittance) / extinction;
+                        scattering += integral * (volume * _RetroVolumeParams1.y * volumeIncoming + fog * fogEmission + localFogScattering);
                         if (stylizedSun)
                         {
-                            atmosphereIntegral += sampleWeight;
-                            sunIntegral += sampleWeight * mainShadow;
+                            atmosphereIntegral += integral * volume;
+                            sunIntegral += integral * volume * mainShadow * lightMask;
                         }
-                        else
-                            incoming += _RetroPSXMainLightColor.rgb * phase * _RetroVolumeParams1.w * mainShadow;
+                        fogOpticalDepth += fog * stepLength;
+                        transmittance *= stepTransmittance;
                     }
-
-                    [loop]
-                    for (int lightIndex = 0; lightIndex < _RetroLocalLightCount; lightIndex++)
-                    {
-                        if (_RetroLocalLightParams[lightIndex].x > 1.5) continue;
-                        float3 relative = positionWS - _RetroLocalLightPosRange[lightIndex].xyz;
-                        float distanceToLight = length(relative);
-                        float range = _RetroLocalLightPosRange[lightIndex].w;
-                        if (distanceToLight >= range) continue;
-                        float normalizedDistance = distanceToLight / max(range, 1e-3);
-                        float attenuation = saturate(1.0 - normalizedDistance);
-                        float sharpness = max(_RetroLocalLightStylization[lightIndex].x, 0.25);
-                        // A point volume should read as scattering around a source, not as a visible
-                        // translucent range sphere. Its additional falloff leaves a tighter core while
-                        // retaining the authored sharpness control.
-                        attenuation = pow(attenuation, sharpness + (_RetroLocalLightParams[lightIndex].x > 0.5 ? 0.0 : 1.0));
-                        if (_RetroLocalLightParams[lightIndex].x > 0.5)
-                        {
-                            float cone = dot(normalize(relative), normalize(_RetroLocalLightDirAngle[lightIndex].xyz));
-                            float outer = _RetroLocalLightDirAngle[lightIndex].w;
-                            attenuation *= smoothstep(outer, min(1.0, outer + _RetroLocalLightParams[lightIndex].y), cone);
-                        }
-                        float pattern = Pattern(lightIndex, positionWS, relative, range, normalize(_RetroLocalLightDirAngle[lightIndex].xyz));
-                        attenuation *= lerp(1.0, pattern, _RetroLocalLightStylization[lightIndex].y);
-                        if (attenuation <= 1e-4)
-                            continue;
-                        float shadowVisibility = LocalShadow(positionWS, relative, LocalShadowParams(lightIndex));
-                        if (_RetroPSXDebugMode == 10 && lightIndex == (int)round(_RetroVolumeParams3.z))
-                        {
-                            float debugWeight = attenuation * density * stepLength;
-                            visibilitySum += shadowVisibility * debugWeight;
-                            visibilityWeight += debugWeight;
-                        }
-                        if (shadowVisibility <= 1e-4)
-                            continue;
-                        attenuation *= shadowVisibility;
-                        if (_RetroVolumeParams2.y > 1.0)
-                            attenuation = round(attenuation * _RetroVolumeParams2.y) / _RetroVolumeParams2.y;
-                        incoming += _RetroLocalLightColorDensity[lightIndex].rgb * attenuation * _RetroLocalLightColorDensity[lightIndex].w;
-                    }
-
-                    scattering += incoming * sampleWeight * _RetroVolumeParams1.y;
-                    transmittance *= exp(-density * _RetroVolumeParams1.x * stepLength);
-                    marchedLength += stepLength;
-                    if (transmittance < 0.01) break;
-                    positionWS += rayDirection * stepLength;
+                    if (transmittance < RETRO_MIN_TRANSMITTANCE) break;
                 }
-                float angularWeight = 2.0 * phase / (phase + rcp(12.56637));
-                scattering += _RetroPSXMainLightColor.rgb * _RetroDirectionalVolumeTint.rgb * (shaftIntegral * angularWeight);
+
+                float angularWeight = 2.0 * phase / (phase + rcp(RETRO_FOUR_PI));
+                scattering += sunColor * (shaftIntegral * angularWeight);
                 if (stylizedSun && atmosphereIntegral > 1e-5)
                 {
-                    // Contrast shapes the integrated sun visibility (1 = physical) before quantization,
-                    // so bands stay evenly spaced. Bands are spaced perceptually to retain narrow beams.
-                    float visibility = pow(saturate(sunIntegral / atmosphereIntegral), _RetroDirectionalVolumeStyle.y);
-                    float bands = _RetroVolumeParams2.y;
-                    if (bands > 1.0)
-                    {
-                        visibility = saturate(round(sqrt(visibility) * bands + dither * _RetroDirectionalVolumeStyle.z) / bands);
-                        visibility *= visibility;
-                    }
-                    scattering += _RetroPSXMainLightColor.rgb * _RetroDirectionalVolumeTint.rgb
-                        * (visibility * atmosphereIntegral * angularWeight * _RetroVolumeParams1.w * _RetroVolumeParams1.y);
+                    float visibility = pow(saturate(sunIntegral / atmosphereIntegral), _RetroSunParams.y);
+                    scattering += sunColor * (visibility * atmosphereIntegral * angularWeight * _RetroVolumeParams1.w * _RetroVolumeParams1.y);
                 }
 
                 float nearDistance = length(nearWS - rayOrigin);
-                float farDistance = sceneDistance - (opaque ? _RetroVolumeParams3.x : 0.0);
-                if (farDistance > nearDistance)
+                float fogRate = rayLength > 1e-4 ? fogOpticalDepth / rayLength : 0.0;
+                if (sceneDistance > nearDistance)
                 {
                     [loop]
                     for (int index = 0; index < _RetroLocalLightCount; index++)
                     {
-                        if (_RetroLocalLightParams[index].x < 1.5) continue;
-                        scattering += MarchShaft(index, rayOrigin, rayDirection, nearDistance, farDistance,
-                            rayLength, transmittance, steps, dither, visibilitySum, visibilityWeight);
+                        RetroVolumetricLightData light = _RetroVolumetricLights[index];
+                        if (light.parameters.x < RETRO_LIGHT_SHAFT - 0.5) continue;
+                        scattering += MarchShaft(index, light, rayOrigin, rayDirection, nearDistance, sceneDistance, fogRate, steps, rayOffset, visibilitySum, visibilityWeight);
                     }
                 }
-                if (_RetroPSXDebugMode == 10)
+
+                if (fogDensity > 0.0 && sceneDistance > rayLength && transmittance >= RETRO_MIN_TRANSMITTANCE)
+                {
+                    float3 tailStart = rayOrigin + rayDirection * rayLength;
+                    float3 tailEnd = rayOrigin + rayDirection * sceneDistance;
+                    float tail = exp(-FogOpticalDepth(tailStart, tailEnd) * (opaque ? 1.0 : _RetroFogVolumeParams1.z));
+                    scattering += transmittance * (1.0 - tail) * _RetroFogVolumeColor.rgb;
+                    transmittance *= tail;
+                }
+
+                if (_RetroPSXDebugMode == RETRO_DEBUG_LIGHT_VISIBILITY)
                 {
                     float visibility = visibilityWeight > 1e-5 ? visibilitySum / visibilityWeight : 0.0;
                     return half4(visibility.xxx, 1.0);

@@ -15,7 +15,8 @@
   },
   "unity": "6000.6",
   "dependencies": {
-    "com.unity.render-pipelines.universal": "17.6.0"
+    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.burst": "1.8.25"
   },
   "documentationUrl": "https://github.com/Natteens/retropsx-urp",
   "changelogUrl": "https://github.com/Natteens/retropsx-urp/blob/main/CHANGELOG.md",

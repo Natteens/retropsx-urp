@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RetroPSX
 {
-    /// <summary>Allocation-free pure helpers shared by profiles, renderer code, and tests.</summary>
     public static class RetroPSXMath
     {
         public static Vector2Int PresetSize(RetroResolutionPreset preset, Vector2Int custom)
