@@ -24,6 +24,9 @@ namespace RetroPSX.Tests
         private const float HalfAngle = 0.5f;
         private const float GradientRow = 0.25f;
         private const float LocalSlot = 3f;
+        private const float AnchorStep = 0.137f;
+        private const float HeadBob = 0.08f;
+        private const float ResponseScale = 0.5f;
 
         private readonly List<Object> created = new();
 
@@ -172,6 +175,67 @@ namespace RetroPSX.Tests
             simulation.Dispose();
             Assert.That(simulation.CurrentTexture, Is.Null);
             Assert.That(simulation.Obstacles, Is.Null);
+        }
+
+        [Test]
+        public void FogGridSnapsToWorldCellsWhileTheBlendAnchorFollowsTheCameraContinuously()
+        {
+            RetroFogProfile fog = Track(ScriptableObject.CreateInstance<RetroFogProfile>());
+            using var simulation = new RetroFogSimulation(null);
+            float cell = fog.CellSize;
+            Vector3 extent = new Vector3(RetroFogSimulation.Width, RetroFogSimulation.Height, RetroFogSimulation.Depth) * cell;
+            Vector3 blendHalf = extent * HalfAngle - Vector3.one * cell;
+            for (int call = 0; call < MeasuredCalls; call++)
+            {
+                Vector3 anchor = new Vector3(call * AnchorStep, Mathf.Sin(call) * HeadBob, -call * AnchorStep);
+                simulation.Prepare(anchor, fog, call, call, null);
+                Vector4 origin = simulation.GridOrigin;
+                Vector3 corner = new Vector3(origin.x, origin.y, origin.z);
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    Assert.That(Mathf.Abs(corner[axis] / cell - Mathf.Round(corner[axis] / cell)), Is.LessThan(1e-4f), "Cells must stay locked to the world grid.");
+                    Assert.That(anchor[axis] - blendHalf[axis], Is.GreaterThanOrEqualTo(corner[axis] - 1e-4f), "The blended region must never leave the grid.");
+                    Assert.That(anchor[axis] + blendHalf[axis], Is.LessThanOrEqualTo(corner[axis] + extent[axis] + 1e-4f), "The blended region must never leave the grid.");
+                }
+                Vector4 gridAnchor = simulation.GridAnchor;
+                Assert.That(new Vector3(gridAnchor.x, gridAnchor.y, gridAnchor.z), Is.EqualTo(anchor), "The edge blend follows the camera, not the snapped cell.");
+            }
+        }
+
+        [Test]
+        public void MeshConeCarriesNormalsForGizmos()
+        {
+            var lightObject = Track(new GameObject("RetroPSX Cone Normals Test"));
+            lightObject.AddComponent<Light>().type = LightType.Spot;
+            RetroVolumetricLight volume = lightObject.AddComponent<RetroVolumetricLight>();
+            Mesh cone = volume.ConeMesh;
+            Assert.That(cone.HasVertexAttribute(VertexAttribute.Normal), Is.True, "Gizmos.DrawWireMesh requires normals.");
+            Assert.That(cone.normals.Length, Is.EqualTo(cone.vertexCount));
+        }
+
+        [Test]
+        public void MeshConeColorFollowsIntensityAndDensity()
+        {
+            var lightObject = Track(new GameObject("RetroPSX Cone Response Test"));
+            lightObject.AddComponent<Light>().type = LightType.Spot;
+            RetroVolumetricLight volume = lightObject.AddComponent<RetroVolumetricLight>();
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("mode").enumValueIndex = (int)RetroVolumetricLightMode.MeshCone;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var properties = new MaterialPropertyBlock();
+            volume.ApplyMeshCone(properties, FogExtinction, GradientRow);
+            Vector4 baseColor = properties.GetVector(RetroPSXShaderIDs.MeshLightColor);
+
+            serialized.FindProperty("intensity").floatValue = volume.Intensity * ResponseScale;
+            serialized.FindProperty("density").floatValue = volume.Density * ResponseScale;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            volume.ApplyMeshCone(properties, FogExtinction, GradientRow);
+            Vector4 scaled = properties.GetVector(RetroPSXShaderIDs.MeshLightColor);
+            float expected = QualitySettings.activeColorSpace == ColorSpace.Linear
+                ? Mathf.GammaToLinearSpace(Mathf.LinearToGammaSpace(baseColor.x) * ResponseScale)
+                : baseColor.x * ResponseScale;
+            Assert.That(scaled.x, Is.EqualTo(expected).Within(1e-3f), "Intensity drives the Mesh Cone too.");
+            Assert.That(scaled.w, Is.EqualTo(baseColor.w * ResponseScale).Within(1e-4f), "Density scales the Mesh Cone linearly.");
         }
 
         [Test]

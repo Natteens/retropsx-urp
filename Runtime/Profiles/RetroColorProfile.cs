@@ -62,6 +62,8 @@ namespace RetroPSX
 
         public RetroDitherMode EffectiveDither(RetroDitherMode requested)
         {
+            if (!RetroPSXAccessibility.Dither)
+                return RetroDitherMode.Off;
             if (requested == RetroDitherMode.Custom && customPattern == null)
                 return RetroDitherMode.Off;
             if (requested == RetroDitherMode.BlueNoise && EffectiveBlueNoise == null)

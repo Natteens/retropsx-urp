@@ -44,10 +44,12 @@ To set it up by hand:
 ### Retro PSX Editor
 
 - **Setup:** the project checklist above.
-- **Effects:** the switches used most (pipeline, Scene View preview, fog mode, 3D fog, volumetrics, dither, palette, vertex precision, affine textures, CRT) and a count of the Local Fog Volumes in the open scenes.
+- **Effects:** the switches used most (pipeline, Scene View preview, fog mode, 3D fog, volumetrics, dither, palette, vertex precision, affine textures, CRT with Scanlines, Phosphor Mask, Curvature and Vignette, and the **Scanlines Only** and **Full CRT** presets) and a count of the Local Fog Volumes in the open scenes.
 - **Profiles:** every sub-profile, edited in place with its own Inspector.
 - **Palettes:** every palette in the project with a swatch strip; **Use** maps the final image to it.
 - **Create:** a Volumetric Light, Local Fog Volume, or Fog Obstacle at the Scene View pivot, on the `Atmosphere` layer where it applies. Undo removes it.
+
+A game's settings menu can switch effects off at runtime through `RetroPSXAccessibility` (`CRT`, `Scanlines`, `PhosphorMask`, `Curvature`, `Vignette`, `Dither`, `Quantize`, `Reset()`) without editing the profiles.
 
 Edits made in the window or in any Inspector repaint the Scene and Game views at once, without moving the mouse, and restart the fog simulation so the change is visible immediately. **Animate Scene View** keeps the Scene View drawing every frame so fog and lights move while you edit.
 

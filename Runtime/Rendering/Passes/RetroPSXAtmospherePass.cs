@@ -420,6 +420,7 @@ namespace RetroPSX.Rendering
             volumetricMaterial.SetColor(RetroPSXShaderIDs.FogVolumeColor, fogProfile.Color.linear);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.FogGridOrigin, fog.GridOrigin);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.FogGridSize, fogField ? fog.GridSize : Vector4.zero);
+            volumetricMaterial.SetVector(RetroPSXShaderIDs.FogGridAnchor, fog.GridAnchor);
             volumetricMaterial.SetTexture(RetroPSXShaderIDs.FogField, fogField ? fog.CurrentTexture : emptyField);
 
             return reconstructionDepth;

@@ -36,10 +36,13 @@ namespace RetroPSX
         private const string MeshName = "RetroPSX Volumetric Cone";
 
         [Header("Mode")]
-        [SerializeField] private RetroVolumetricLightMode mode = RetroVolumetricLightMode.Raymarch;
+        [SerializeField, Tooltip("Raymarch: shadowed light scattered in the fog, any light type. Mesh Cone: cheap filled polygon beam for Spot Lights, no shadows. Hybrid: Mesh Cone core inside the shadowed Raymarch haze.")]
+        private RetroVolumetricLightMode mode = RetroVolumetricLightMode.Raymarch;
         [Header("Lighting")]
-        [SerializeField, Range(0f, MaximumIntensity)] private float intensity = 1f;
-        [SerializeField, Range(0f, MaximumDensity)] private float density = 1f;
+        [SerializeField, Range(0f, MaximumIntensity), Tooltip("Brightness of the beam in every mode, on top of the Unity Light intensity.")]
+        private float intensity = 1f;
+        [SerializeField, Range(0f, MaximumDensity), Tooltip("How thick the beam looks. Scales the scattered light linearly in every mode.")]
+        private float density = 1f;
         [Header("Shape")]
         [SerializeField, Range(MinimumEdgeSoftness, 1f), Tooltip("Width of the edge transition. In Stylized Shaft mode this is a fraction of the cone radius.")]
         private float edgeSoftness = 0.15f;
@@ -64,13 +67,16 @@ namespace RetroPSX
         [SerializeField, Tooltip("Uses realtime shadows from the Unity Light. Legacy volumes require shadows to be enabled in this mode.")]
         private RetroVolumetricShadowMode volumetricShadows = RetroVolumetricShadowMode.UseLightShadows;
         [Header("Mesh Cone")]
-        [SerializeField, Range(0f, MaximumConeIntensity)] private float coneIntensity = 0.35f;
-        [SerializeField, Min(0f)] private float coneSourceRadius = 0.08f;
+        [SerializeField, Range(0f, MaximumConeIntensity), Tooltip("Extra brightness of the mesh beam, so it can be balanced against the raymarched haze.")]
+        private float coneIntensity = 0.35f;
+        [SerializeField, Min(0f), Tooltip("Radius of the beam where it leaves the lamp, in meters.")]
+        private float coneSourceRadius = 0.08f;
         [SerializeField, Range(MinimumSides, MaximumSides), Tooltip("Facets of the cone. Low counts give the hard-edged polygon beams of PS1 and PS2 games.")]
         private int coneSides = 12;
         [SerializeField, Range(MinimumCoreWidth, 1f), Tooltip("Hybrid only. Width of the bright mesh core inside the shadowed raymarched haze, as a share of the cone.")]
         private float hybridCoreWidth = DefaultCoreWidth;
-        [SerializeField, Range(0f, MaximumFalloff)] private float coneAxialFalloff = 1.25f;
+        [SerializeField, Range(0f, MaximumFalloff), Tooltip("How fast the mesh beam fades toward the end of the light range.")]
+        private float coneAxialFalloff = 1.25f;
         [SerializeField, Range(MinimumCorePower, MaximumCorePower), FormerlySerializedAs("fresnelPower"), Tooltip("How strongly the filled beam concentrates toward its axis.")]
         private float corePower = 1.5f;
         [SerializeField, Min(0f), Tooltip("Distance over which the beam fades where it meets geometry.")]
@@ -79,11 +85,16 @@ namespace RetroPSX
         private float cameraFadeDistance = 1.5f;
         [SerializeField, Range(0f, 1f), Tooltip("Dims the beam when looking straight along its axis.")]
         private float viewAngleFade = 0.6f;
-        [SerializeField, Range(0f, 1f)] private float dustStrength = 0.35f;
-        [SerializeField, Min(0f)] private float dustScale = 1.5f;
-        [SerializeField] private float dustSpeed = 0.2f;
-        [SerializeField, Range(0f, 1f)] private float flicker;
-        [SerializeField, Min(0f)] private float flickerRate = 8f;
+        [SerializeField, Range(0f, 1f), Tooltip("Floating dust inside the mesh beam. Zero gives a clean, even beam.")]
+        private float dustStrength = 0.35f;
+        [SerializeField, Min(0f), Tooltip("Size of the dust specks. Higher values give finer dust.")]
+        private float dustScale = 1.5f;
+        [SerializeField, Tooltip("How fast the dust drifts along the beam, in meters per second.")]
+        private float dustSpeed = 0.2f;
+        [SerializeField, Range(0f, 1f), Tooltip("Random dimming of the mesh beam, like a failing bulb. Zero keeps it steady.")]
+        private float flicker;
+        [SerializeField, Min(0f), Tooltip("Flicker changes per second.")]
+        private float flickerRate = 8f;
         [Header("Pattern")]
         [SerializeField, Range(0f, MaximumNoiseDistortion)] private float noiseDistortion;
         [SerializeField] private RetroVolumetricPattern pattern;
@@ -173,7 +184,7 @@ namespace RetroPSX
             Light light = Light;
             Transform cached = light.transform;
             float core = mode == RetroVolumetricLightMode.Hybrid ? hybridCoreWidth : 1f;
-            Color linear = light.color.linear * (light.intensity * coneIntensity);
+            Color linear = light.color.linear * (light.intensity * intensity * coneIntensity);
             Vector3 axis = cached.forward;
             Vector3 right = cached.right;
             Vector3 position = cached.position;
@@ -324,6 +335,7 @@ namespace RetroPSX
             coneMesh.Clear();
             coneMesh.vertices = vertices;
             coneMesh.triangles = triangles;
+            coneMesh.RecalculateNormals();
             coneMesh.RecalculateBounds();
             builtRange = length;
             builtAngle = spotAngle;

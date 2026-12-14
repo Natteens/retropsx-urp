@@ -22,6 +22,7 @@ namespace RetroPSX
         private const float MaximumReaction = 4f;
         private const float MaximumSpeed = 20f;
         private const float Half = 0.5f;
+        internal const float VelocitySmoothing = 0.12f;
 
         [SerializeField] private RetroFogObstacleShape shape = RetroFogObstacleShape.Sphere;
         [SerializeField, Tooltip("Local offset of the obstacle.")]
@@ -38,6 +39,7 @@ namespace RetroPSX
         private float swirl = 1f;
 
         private Vector3 lastPosition;
+        private Vector3 velocity;
         private bool tracked;
 
         public RetroFogObstacleShape Shape => shape;
@@ -48,7 +50,11 @@ namespace RetroPSX
         {
             Transform cached = transform;
             Vector3 position = cached.TransformPoint(center);
-            Vector3 velocity = tracked && deltaTime > 0f ? Vector3.ClampMagnitude((position - lastPosition) / deltaTime, MaximumSpeed) : Vector3.zero;
+            if (tracked && deltaTime > 0f)
+            {
+                Vector3 measured = Vector3.ClampMagnitude((position - lastPosition) / deltaTime, MaximumSpeed);
+                velocity = Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-deltaTime / VelocitySmoothing));
+            }
             lastPosition = position;
             tracked = true;
 
@@ -70,6 +76,7 @@ namespace RetroPSX
         private void OnEnable()
         {
             tracked = false;
+            velocity = Vector3.zero;
             RetroAtmosphereRegistry<RetroFogObstacle>.Register(this);
         }
 

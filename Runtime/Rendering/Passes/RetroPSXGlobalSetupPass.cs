@@ -50,7 +50,7 @@ namespace RetroPSX.Rendering
             data.GeometryNearFade = enabled ? profile.Geometry.NearCameraFade : 0f;
             data.AffineParams = enabled ? new Vector4((float)profile.Geometry.AffineMode, profile.Geometry.AffineStrength, 0f, 0f) : Vector4.zero;
             data.ColorBits = new Vector4(bits.x, bits.y, bits.z, enabled && profile.Color.Mode != RetroColorMode.Off ? 1f : 0f);
-            data.MaterialDither = enabled ? new Vector4((float)profile.Color.MaterialDither, profile.Color.MaterialDitherStrength, 0f, 0f) : Vector4.zero;
+            data.MaterialDither = enabled ? new Vector4((float)profile.Color.EffectiveDither(profile.Color.MaterialDither), profile.Color.MaterialDitherStrength, 0f, 0f) : Vector4.zero;
             data.LightingParams = enabled ? new Vector4((float)profile.Lighting.DefaultMode, profile.Lighting.Intensity, profile.Lighting.AdditionalLightLimit, profile.Lighting.VertexLightExaggeration) : Vector4.zero;
             data.AmbientColor = enabled ? profile.Lighting.AmbientColor.linear : Color.white;
             bool materialFog = enabled && !profile.Fog.IsVolume;

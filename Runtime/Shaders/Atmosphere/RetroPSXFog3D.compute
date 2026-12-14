@@ -11,6 +11,7 @@
 #define RETRO_FOG_INFLUENCE_RADIUS 1.5
 #define RETRO_FOG_WAKE_SPEED 4.0
 #define RETRO_FOG_WAKE_STRENGTH 0.6
+#define RETRO_FOG_WAKE_RATE 6.0
 #define RETRO_FOG_SHAPE_BOX 0.5
 
 struct RetroFogObstacleData
@@ -103,6 +104,11 @@ RetroObstacleInfluence Obstacles(float3 positionWS, float3 velocity, float cell,
     return result;
 }
 
+float Wake(float clear, float deltaTime)
+{
+    return saturate(clear) * (1.0 - exp(-RETRO_FOG_WAKE_RATE * deltaTime));
+}
+
 float TargetDensity(float3 positionWS)
 {
     float time = _RetroFogWind.w;
@@ -138,7 +144,7 @@ void Simulate(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    density *= (1.0 - saturate(influence.clear)) * influence.fogMask;
+    density *= (1.0 - Wake(influence.clear, deltaTime)) * influence.fogMask;
     _RetroFogCurrent[id] = float2(max(density, 0.0), influence.lightMask);
 }
 
@@ -180,6 +186,6 @@ void SimulateLocal(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    density *= (1.0 - saturate(influence.clear)) * influence.fogMask;
+    density *= (1.0 - Wake(influence.clear, deltaTime)) * influence.fogMask;
     _RetroLocalFogCurrent[uint3(cellIndex.xy, (uint)slot * RETRO_LOCAL_FOG_DEPTH + cellIndex.z)] = max(density, 0.0);
 }

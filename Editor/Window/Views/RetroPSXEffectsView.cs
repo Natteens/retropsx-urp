@@ -39,7 +39,40 @@ namespace RetroPSX.Editor
             Bind(geometry, profile.Geometry, ("precisionMode", "Vertex Precision"), ("affineMode", "Affine Textures"));
 
             VisualElement display = RetroPSXEditorUi.Section(content, "Display");
-            Bind(display, profile.Display, ("enabled", "CRT Display"));
+            Bind(display, profile.Display, ("enabled", "CRT Display"), ("scanlines", "Scanlines"), ("maskStrength", "Phosphor Mask"),
+                ("curvature", "Curvature"), ("vignette", "Vignette"));
+            AddDisplayPresets(display, profile.Display);
+        }
+
+        private static void AddDisplayPresets(VisualElement section, RetroDisplayProfile display)
+        {
+            if (display == null)
+                return;
+            var row = new VisualElement();
+            row.AddToClassList("rpx-inline-row");
+            var label = new Label("Presets");
+            label.AddToClassList("rpx-inline-label");
+            row.Add(label);
+            row.Add(RetroPSXEditorUi.TextButton("Scanlines Only",
+                () => ApplyDisplay(display, display.Scanlines > 0f ? display.Scanlines : RetroDisplayProfile.DefaultScanlines, 0f, 0f, 0f),
+                "Flat picture with scanlines only: no phosphor mask, curvature, black border or vignette."));
+            row.Add(RetroPSXEditorUi.TextButton("Full CRT",
+                () => ApplyDisplay(display, RetroDisplayProfile.DefaultScanlines, RetroDisplayProfile.DefaultMaskStrength,
+                    RetroDisplayProfile.DefaultCurvature, RetroDisplayProfile.DefaultVignette),
+                "Tube screen: scanlines, phosphor mask, curvature and vignette."));
+            section.Add(row);
+        }
+
+        private static void ApplyDisplay(RetroDisplayProfile display, float scanlines, float mask, float curvature, float vignette)
+        {
+            var serialized = new SerializedObject(display);
+            serialized.FindProperty("enabled").boolValue = true;
+            serialized.FindProperty("scanlines").floatValue = scanlines;
+            serialized.FindProperty("maskStrength").floatValue = mask;
+            serialized.FindProperty("curvature").floatValue = curvature;
+            serialized.FindProperty("overscan").floatValue = 0f;
+            serialized.FindProperty("vignette").floatValue = vignette;
+            serialized.ApplyModifiedProperties();
         }
 
         private static void Bind(VisualElement section, Object target, params (string Property, string Label)[] fields)

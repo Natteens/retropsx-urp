@@ -59,6 +59,7 @@ namespace RetroPSX.Rendering
         internal static readonly int FogVolumeColor = Shader.PropertyToID("_RetroFogVolumeColor");
         internal static readonly int FogGridOrigin = Shader.PropertyToID("_RetroFogGridOrigin");
         internal static readonly int FogGridSize = Shader.PropertyToID("_RetroFogGridSize");
+        internal static readonly int FogGridAnchor = Shader.PropertyToID("_RetroFogGridAnchor");
         internal static readonly int FogField = Shader.PropertyToID("_RetroFogField");
         internal static readonly int FogPrevious = Shader.PropertyToID("_RetroFogPrevious");
         internal static readonly int FogCurrent = Shader.PropertyToID("_RetroFogCurrent");

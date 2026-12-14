@@ -172,9 +172,9 @@ Shader "Hidden/RetroPSX/MeshLight"
                     float dust = lerp(1.0, dustNoise * RETRO_DUST_GAIN, _RetroMeshLightDust.x);
                     float fog = exp(-_RetroMeshLightCone.w * distanceAlongRay);
                     float4 tint = BeamGradient(axial01);
-                    float weight = edge * core * axialFade * surfaceFade * cameraFade * dust * fog * stepLength * tint.a;
+                    float weight = edge * core * axialFade * surfaceFade * cameraFade * dust * fog * stepLength;
                     opticalDepth += weight;
-                    colorDepth += tint.rgb * weight;
+                    colorDepth += tint.rgb * (tint.a * weight);
                 }
                 float3 beamColor = colorDepth / max(opticalDepth, RETRO_EPSILON);
 
@@ -184,7 +184,7 @@ Shader "Hidden/RetroPSX/MeshLight"
                 if (_RetroMeshLightFlicker.z > 0.0)
                     flicker *= step(frac(time * _RetroMeshLightFlicker.z + seed), _RetroMeshLightFlicker.w);
 
-                float scattering = (1.0 - exp(-_RetroMeshLightColor.a * opticalDepth)) * viewFade * flicker;
+                float scattering = _RetroMeshLightColor.a * (1.0 - exp(-opticalDepth)) * viewFade * flicker;
                 return half4(_RetroMeshLightColor.rgb * beamColor * max(scattering, 0.0), 0.0);
             }
             ENDHLSL

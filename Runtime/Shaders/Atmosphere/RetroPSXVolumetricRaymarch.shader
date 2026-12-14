@@ -69,6 +69,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
             half4 _RetroFogVolumeColor;
             float4 _RetroFogGridOrigin;
             float4 _RetroFogGridSize;
+            float4 _RetroFogGridAnchor;
             int _RetroLocalLightCount;
             StructuredBuffer<RetroVolumetricLightData> _RetroVolumetricLights;
             int _RetroLocalFogVolumeCount;
@@ -112,11 +113,12 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                 float2 analytic = float2(FogHeight(positionWS.y), 1.0);
                 if (_RetroFogGridSize.w < 0.5)
                     return analytic;
-                float3 uvw = (positionWS - _RetroFogGridOrigin.xyz) / (_RetroFogGridSize.xyz * _RetroFogGridOrigin.w);
-                float3 edgeCells = min(uvw, 1.0 - uvw) * _RetroFogGridSize.xyz;
-                float blend = saturate(min(edgeCells.x, min(edgeCells.y, edgeCells.z)) / RETRO_FOG_EDGE_CELLS);
+                float cell = _RetroFogGridOrigin.w;
+                float3 margin = _RetroFogGridSize.xyz * cell * 0.5 - cell - abs(positionWS - _RetroFogGridAnchor.xyz);
+                float blend = saturate(min(margin.x, min(margin.y, margin.z)) / (RETRO_FOG_EDGE_CELLS * cell));
                 if (blend <= 0.0)
                     return analytic;
+                float3 uvw = (positionWS - _RetroFogGridOrigin.xyz) / (_RetroFogGridSize.xyz * cell);
                 float2 field = SAMPLE_TEXTURE3D_LOD(_RetroFogField, sampler_LinearClamp, uvw, 0.0).rg;
                 return lerp(analytic, field, blend);
             }
@@ -470,8 +472,7 @@ Shader "Hidden/RetroPSX/VolumetricRaymarch"
                         float3 fogLight = 0.0;
                         if (_RetroLocalLightCount > 0)
                             LocalLights(positionWS, stepLength, 0.0, beam, fogLight, unusedSum, unusedWeight);
-                        float3 emission = volume.colorEdge.rgb * lerp(_RetroVolumeAmbient.a, 1.0, mainShadow)
-                            + volume.noiseParams.w * (sunColor * (phase * mainShadow) + fogLight);
+                        float3 emission = volume.colorEdge.rgb + volume.noiseParams.w * (sunColor * (phase * mainShadow) + fogLight);
                         emission = RetroPSX_ApplyFog(emission, RetroPSX_GetFogFactor(positionWS), 1.0);
                         float stepTransmittance = exp(-density * stepLength);
                         integral += transmittance * (1.0 - stepTransmittance) * emission * exp(-FogOpticalDepth(rayOrigin, positionWS));

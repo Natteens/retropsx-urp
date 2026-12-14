@@ -28,9 +28,13 @@ namespace RetroPSX.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            var mode = (RetroVolumetricLightMode)serializedObject.FindProperty("mode").enumValueIndex;
+            SerializedProperty modeProperty = serializedObject.FindProperty("mode");
+            var mode = (RetroVolumetricLightMode)modeProperty.enumValueIndex;
             var shaft = serializedObject.FindProperty("stylizedShaft");
-            bool isSpot = ((RetroVolumetricLight)target).Light?.type == LightType.Spot;
+            Light light = ((RetroVolumetricLight)target).Light;
+            bool isSpot = light != null && light.type == LightType.Spot;
+            if (!modeProperty.hasMultipleDifferentValues)
+                EditorGUILayout.HelpBox(ModeSummary(mode), MessageType.None);
             bool usesRaymarch = mode != RetroVolumetricLightMode.MeshCone;
             bool usesCone = isSpot && mode != RetroVolumetricLightMode.Raymarch;
 
@@ -66,5 +70,12 @@ namespace RetroPSX.Editor
                     MessageType.Info);
             }
         }
+
+        private static string ModeSummary(RetroVolumetricLightMode mode) => mode switch
+        {
+            RetroVolumetricLightMode.MeshCone => "Mesh Cone: a filled polygon beam drawn as a mesh. Cheapest mode, no shadows. Color Gradient tints it from the lamp to the far end; Density scales its brightness.",
+            RetroVolumetricLightMode.Hybrid => "Hybrid: a bright Mesh Cone core inside the shadowed Raymarch haze. Color Gradient and Density drive both parts.",
+            _ => "Raymarch: light scattered in the fog, with shadows from the Unity Light. Color Gradient tints the beam along its range; Density scales how much light it scatters."
+        };
     }
 }

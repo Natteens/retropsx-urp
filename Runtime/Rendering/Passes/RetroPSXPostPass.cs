@@ -64,7 +64,7 @@ namespace RetroPSX.Rendering
             }
 
             TextureHandle final = presented;
-            if (profile.Display.Enabled)
+            if (profile.Display.Enabled && RetroPSXAccessibility.CRT)
             {
                 outputDesc.name = "RetroPSX.DisplayColor";
                 final = renderGraph.CreateTexture(outputDesc);
@@ -95,7 +95,7 @@ namespace RetroPSX.Rendering
             resolveMaterial.SetVector(RetroPSXShaderIDs.InternalSize, new Vector4(raster.InternalSize.x, raster.InternalSize.y, raster.TexelSize.x, raster.TexelSize.y));
             resolveMaterial.SetVector(RetroPSXShaderIDs.ColorBits, new Vector4(bits.x, bits.y, bits.z, color.Mode == RetroColorMode.Off ? 0f : 1f));
             resolveMaterial.SetVector(RetroPSXShaderIDs.FinalColorParams, new Vector4(
-                color.QuantizeFinalImage ? 1f : 0f,
+                color.QuantizeFinalImage && RetroPSXAccessibility.Quantize ? 1f : 0f,
                 (float)color.EffectiveDither(color.FinalImageDither),
                 color.FinalImageDitherStrength,
                 0f));
@@ -147,9 +147,14 @@ namespace RetroPSX.Rendering
         private void ConfigureCRTMaterial(RetroRasterContext raster)
         {
             RetroDisplayProfile display = profile.Display;
+            float scanlines = RetroPSXAccessibility.Scanlines ? display.Scanlines : 0f;
+            float mask = RetroPSXAccessibility.PhosphorMask ? display.MaskStrength : 0f;
+            float curvature = RetroPSXAccessibility.Curvature ? display.Curvature : 0f;
+            float overscan = RetroPSXAccessibility.Curvature ? display.Overscan : 0f;
+            float vignette = RetroPSXAccessibility.Vignette ? display.Vignette : 0f;
             crtMaterial.SetVector(RetroPSXShaderIDs.CRTGrid, RetroPSXMath.RasterLineTransform(raster));
-            crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams0, new Vector4(display.Scanlines, display.MaskStrength, (float)display.MaskMode, display.Curvature));
-            crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams1, new Vector4(display.Overscan, display.Vignette, display.HorizontalBleed, display.ChromaBleed));
+            crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams0, new Vector4(scanlines, mask, (float)display.MaskMode, curvature));
+            crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams1, new Vector4(overscan, vignette, display.HorizontalBleed, display.ChromaBleed));
             crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams2, new Vector4(display.ChromaticMisalignment, display.SignalNoise, display.Brightness, display.Interlacing ? 1f : 0f));
             crtMaterial.SetFloat(RetroPSXShaderIDs.PixelBloom, display.PixelBloom);
             crtMaterial.SetFloat(RetroPSXShaderIDs.PreserveAlpha, preserveAlpha ? 1f : 0f);

@@ -60,6 +60,7 @@ namespace RetroPSX.Rendering
         private bool globalPrepared;
         private bool globalReady;
         private Vector3 origin;
+        private Vector3 gridAnchor;
         private float cellSize = 1f;
         private int lastFrame = -1;
         private int previousStepFrame = NeverSimulated;
@@ -99,6 +100,7 @@ namespace RetroPSX.Rendering
         internal Vector4 LocalParameters { get; private set; }
         internal float Time => time;
         internal Vector4 GridOrigin => new(origin.x, origin.y, origin.z, cellSize);
+        internal Vector4 GridAnchor => new(gridAnchor.x, gridAnchor.y, gridAnchor.z, 0f);
         internal Vector4 GridSize => new(Width, Height, Depth, IsReady ? 1f : 0f);
         internal static Vector3Int ThreadGroups => new(Width / ThreadGroupSize, Height / ThreadGroupSize, Depth / ThreadGroupSize);
         internal static Vector3Int LocalThreadGroups(int volumes) =>
@@ -155,6 +157,7 @@ namespace RetroPSX.Rendering
             bool valid = hasPrevious && Mathf.Approximately(cellSize, fog.CellSize);
             cellSize = fog.CellSize;
             Vector3 extent = new Vector3(Width, Height, Depth) * cellSize;
+            gridAnchor = anchor;
             Vector3 corner = anchor - extent * Half;
             origin = new Vector3(Mathf.Floor(corner.x / cellSize), Mathf.Floor(corner.y / cellSize), Mathf.Floor(corner.z / cellSize)) * cellSize;
             current = 1 - current;
