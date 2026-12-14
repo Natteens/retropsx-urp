@@ -4,6 +4,8 @@ namespace RetroPSX
 {
     public static class RetroPSXMath
     {
+        public const float PlayStationDisplayAspect = 4f / 3f;
+
         public static Vector2Int PresetSize(RetroResolutionPreset preset, Vector2Int custom)
         {
             return preset switch
@@ -34,7 +36,8 @@ namespace RetroPSX
                 case RetroRasterMode.FixedResolution:
                 {
                     Vector2Int requested = PresetSize(preset, custom);
-                    int width = Mathf.Max(1, Mathf.RoundToInt(requested.y * (sourceWidth / (float)sourceHeight)));
+                    float horizontalDensity = requested.x / (requested.y * PresetDisplayAspect(preset, requested));
+                    int width = Mathf.Max(1, Mathf.RoundToInt(requested.y * (sourceWidth / (float)sourceHeight) * horizontalDensity));
                     return new Vector2Int(width, requested.y);
                 }
                 case RetroRasterMode.InternalHeight:
@@ -50,6 +53,26 @@ namespace RetroPSX
                 default:
                     return new Vector2Int(sourceWidth, sourceHeight);
             }
+        }
+
+        public static float PresetDisplayAspect(RetroResolutionPreset preset, Vector2Int requested)
+        {
+            return preset is RetroResolutionPreset.Custom or RetroResolutionPreset.R320x180
+                ? requested.x / (float)Mathf.Max(1, requested.y)
+                : PlayStationDisplayAspect;
+        }
+
+        public static Vector4 RasterLineTransform(RetroRasterContext raster)
+        {
+            RectInt viewport = raster.Viewport;
+            Vector2 linesPerPixel = new(
+                raster.InternalSize.x / (float)Mathf.Max(1, viewport.width),
+                raster.InternalSize.y / (float)Mathf.Max(1, viewport.height));
+            return new Vector4(
+                raster.SourceSize.x * linesPerPixel.x,
+                raster.SourceSize.y * linesPerPixel.y,
+                -viewport.x * linesPerPixel.x,
+                -viewport.y * linesPerPixel.y);
         }
 
         public static RectInt PresentationViewport(Vector2Int source, Vector2Int internalSize, RetroPresentationMode mode)

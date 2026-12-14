@@ -266,6 +266,13 @@
     flex-grow: 1;
 }
 
+.rpx-palette-picker {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 1px 3px 1px 0;
+}
+
 .rpx-actions {
     flex-direction: row;
     flex-wrap: wrap;

@@ -6,6 +6,9 @@ namespace RetroPSX.Editor
 {
     internal sealed class RetroPSXEffectsView : RetroPSXEditorView
     {
+        private const float PaletteStripHeight = 10f;
+        private const long SummaryRefreshMilliseconds = 500;
+
         internal override string Title => "Effects";
         internal override string Icon => "toggle-right";
         internal override string Description => "The switches you reach for most. Changes show in the Scene and Game views right away.";
@@ -23,9 +26,14 @@ namespace RetroPSX.Editor
             Bind(atmosphere, profile.Volumetrics, ("enabled", "Volumetrics"));
             AddLocalFogRow(atmosphere);
 
+            VisualElement raster = RetroPSXEditorUi.Section(content, "Raster");
+            Bind(raster, profile.Raster, ("mode", "Resolution Mode"));
+            AddRasterSummary(raster, profile.Raster);
+
             VisualElement color = RetroPSXEditorUi.Section(content, "Color");
             Bind(color, profile.Color, ("materialDither", "Dither"), ("quantizeFinalImage", "Quantize Final Image"),
-                ("paletteEnabled", "Palette"), ("palette", "Palette Asset"));
+                ("paletteEnabled", "Palette"));
+            AddPaletteRow(color, profile.Color, window);
 
             VisualElement geometry = RetroPSXEditorUi.Section(content, "Geometry");
             Bind(geometry, profile.Geometry, ("precisionMode", "Vertex Precision"), ("affineMode", "Affine Textures"));
@@ -44,6 +52,42 @@ namespace RetroPSX.Editor
             var serialized = new SerializedObject(target);
             foreach ((string property, string label) in fields)
                 RetroPSXEditorUi.Field(section, serialized, property, label);
+        }
+
+        private static void AddRasterSummary(VisualElement section, RetroRasterProfile raster)
+        {
+            if (raster == null)
+                return;
+            Label summary = RetroPSXEditorUi.Hint(RetroRasterProfileEditor.Summary(raster));
+            summary.schedule.Execute(() =>
+            {
+                if (raster != null)
+                    summary.text = RetroRasterProfileEditor.Summary(raster);
+            }).Every(SummaryRefreshMilliseconds);
+            section.Add(summary);
+        }
+
+        private static void AddPaletteRow(VisualElement section, RetroColorProfile color, RetroPSXEditorWindow window)
+        {
+            if (color == null)
+                return;
+            var serialized = new SerializedObject(color);
+            var row = new VisualElement();
+            row.AddToClassList("rpx-inline-row");
+            var label = new Label("Palette Asset");
+            label.AddToClassList("rpx-inline-label");
+            row.Add(label);
+            var picker = new IMGUIContainer(() =>
+            {
+                serialized.Update();
+                SerializedProperty palette = serialized.FindProperty("palette");
+                RetroPalettePicker.Field(EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight), palette, window.Changed);
+                if (palette.objectReferenceValue is RetroPaletteProfile asset && asset.Count > 0)
+                    RetroColorEditorGUI.Swatches(EditorGUILayout.GetControlRect(false, PaletteStripHeight), asset.GetColors(), 1);
+            });
+            picker.AddToClassList("rpx-palette-picker");
+            row.Add(picker);
+            section.Add(row);
         }
 
         private static void AddLocalFogRow(VisualElement section)

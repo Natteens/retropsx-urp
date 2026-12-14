@@ -68,7 +68,7 @@ namespace RetroPSX.Rendering
             {
                 outputDesc.name = "RetroPSX.DisplayColor";
                 final = renderGraph.CreateTexture(outputDesc);
-                ConfigureCRTMaterial();
+                ConfigureCRTMaterial(raster);
                 RetroPSXBlit.Add(renderGraph, "RetroPSX / Display Simulation", presented, final, crtMaterial,
                     TextureHandle.nullHandle, TextureHandle.nullHandle, TextureHandle.nullHandle, TextureHandle.nullHandle, false);
             }
@@ -144,9 +144,10 @@ namespace RetroPSX.Rendering
             presentationMaterial.SetFloat(RetroPSXShaderIDs.PreserveAlpha, preserveAlpha ? 1f : 0f);
         }
 
-        private void ConfigureCRTMaterial()
+        private void ConfigureCRTMaterial(RetroRasterContext raster)
         {
             RetroDisplayProfile display = profile.Display;
+            crtMaterial.SetVector(RetroPSXShaderIDs.CRTGrid, RetroPSXMath.RasterLineTransform(raster));
             crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams0, new Vector4(display.Scanlines, display.MaskStrength, (float)display.MaskMode, display.Curvature));
             crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams1, new Vector4(display.Overscan, display.Vignette, display.HorizontalBleed, display.ChromaBleed));
             crtMaterial.SetVector(RetroPSXShaderIDs.CRTParams2, new Vector4(display.ChromaticMisalignment, display.SignalNoise, display.Brightness, display.Interlacing ? 1f : 0f));

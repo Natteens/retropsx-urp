@@ -160,7 +160,7 @@ namespace RetroPSX.Editor
             Rect field = row;
             if (!narrow)
                 field.xMax -= buttons;
-            EditorGUI.PropertyField(field, palette, content);
+            RetroPalettePicker.Field(EditorGUI.PrefixLabel(field, content), palette);
             Rect icons = narrow ? EditorGUI.IndentedRect(EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight)) : row;
             var create = new Rect(icons.xMax - 20f, icons.y, 20f, icons.height);
             var ping = new Rect(create.x - 24f, icons.y, 20f, icons.height);

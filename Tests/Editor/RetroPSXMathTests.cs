@@ -82,6 +82,34 @@ namespace RetroPSX.Tests
             Assert.That(firstAgain, Is.EqualTo(first));
         }
 
+        [TestCase(RetroResolutionPreset.R256x224, 341, 224)]
+        [TestCase(RetroResolutionPreset.R320x240, 427, 240)]
+        [TestCase(RetroResolutionPreset.R368x240, 491, 240)]
+        [TestCase(RetroResolutionPreset.R512x240, 683, 240)]
+        [TestCase(RetroResolutionPreset.R320x180, 320, 180)]
+        public void FixedResolutionPresetsKeepTheirHorizontalDensity(RetroResolutionPreset preset, int width, int height)
+        {
+            Vector2Int size = RetroPSXMath.InternalSize(1920, 1080, RetroRasterMode.FixedResolution, preset, Vector2Int.one, 240, 1f);
+            Assert.That(size, Is.EqualTo(new Vector2Int(width, height)));
+        }
+
+        [TestCase(RetroPresentationMode.Stretch)]
+        [TestCase(RetroPresentationMode.AspectFit)]
+        public void RasterLinesSpanTheInternalGridAcrossThePresentedViewport(RetroPresentationMode presentation)
+        {
+            Vector2Int source = new(1920, 1080);
+            Vector2Int internalSize = new(320, 240);
+            RectInt viewport = RetroPSXMath.PresentationViewport(source, internalSize, presentation);
+            Vector4 transform = RetroPSXMath.RasterLineTransform(new RetroRasterContext(source, internalSize, viewport, presentation));
+            Vector2 start = new(viewport.xMin / (float)source.x, viewport.yMin / (float)source.y);
+            Vector2 end = new(viewport.xMax / (float)source.x, viewport.yMax / (float)source.y);
+
+            Assert.That(start.x * transform.x + transform.z, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(start.y * transform.y + transform.w, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(end.x * transform.x + transform.z, Is.EqualTo(internalSize.x).Within(1e-3f));
+            Assert.That(end.y * transform.y + transform.w, Is.EqualTo(internalSize.y).Within(1e-3f));
+        }
+
         [Test]
         public void AspectFitProducesCenteredLetterbox()
         {

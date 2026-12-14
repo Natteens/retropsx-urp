@@ -71,7 +71,9 @@ Raster modes are Native, Internal Height, Fixed Resolution, and Scale Factor.
 
 - **Native** uses the current camera dimensions.
 - **Internal Height** keeps the requested height and derives width from the current camera aspect.
-- **Fixed Resolution** uses the selected/custom reference height and likewise derives the active width from the camera aspect, avoiding a fixed-aspect framebuffer.
+- **Fixed Resolution** uses the preset's height and keeps its horizontal density: console presets assume a 4:3 picture, so R256x224 at 1920×1080 renders 341×224 and R512x240 renders 683×240. Custom and R320x180 treat their own size as the display aspect. Width still follows the camera aspect, avoiding a fixed-aspect framebuffer.
+
+The Preset field only applies to Fixed Resolution, so the Raster Inspector shows only the fields of the active mode and the resolution it renders for the Game View. The Effects tab of the Retro PSX Editor shows the same line.
 - **Scale Factor** scales both current camera dimensions.
 
 With a requested height of 240, representative results are 427×240 at 1920×1080, 569×240 at 2560×1080, 573×240 at 3440×1440, and 853×240 at 5120×1440. Widths are rounded to the nearest positive integer. Camera projection remains Unity's normal projection for that target aspect.
@@ -106,6 +108,8 @@ The PSX matrix is:
 Material dithering is locked to canonical pixel coordinates and runs before material quantization. Custom and blue-noise patterns are final-image options. Final-image quantization is an explicit opt-in for ordinary URP materials or for folding transparent and atmospheric blends back onto the palette. When volumetrics run, this processing is deferred until after their composite so the frame is quantized once. Leave it disabled when integrated materials already provide the desired palette treatment.
 
 Artistic color runs after optional legacy final-image quantization, in canonical resolve or in the volumetric composite when atmosphere is active. RGB posterization uses equally spaced sRGB channel levels. Luminance posterization computes linear Rec. 709 luminance, quantizes its sRGB encoding, and rescales linear RGB. Colors outside the display gamut are moved toward neutral at constant luminance, near-black chroma fades to gray, and HDR luminance at or above display white maps from white.
+
+The Palette field in the Color Inspector and in the Effects tab opens a searchable list of every `RetroPaletteProfile` in the project, each with its color strip. The arrow keys and Enter pick from the keyboard, and dropping a palette asset on the field still works.
 
 Palette mapping compares display-range linear RGB in OKLab. Palette dithering picks a second swatch whose segment from the nearest swatch best fits the input, then compares the projected mix against a normalized threshold. With both effects active, dithering belongs to the palette stage. Ordered, blue-noise, and custom patterns use canonical pixel coordinates and remain stable between frames.
 
@@ -212,6 +216,8 @@ When the underlying URP light has shadows enabled, the raymarch samples URP's ma
 ## CRT display simulation
 
 CRT is disabled by default and runs after presentation. Scanlines, mask, curvature, overscan, vignette, horizontal/chroma bleed, chromatic offset, signal noise, brightness, interlacing, and pixel bloom have separate controls. Curvature and overscan intentionally break exact integer presentation when enabled.
+
+Scanlines follow the internal raster rows, so a 240-line image shows 240 lines whatever the output size. They fade out when a row is under two output pixels tall to avoid moiré. The phosphor mask is drawn at display pixel scale. Both are normalized so the average brightness stays the same.
 
 ## Texture import
 

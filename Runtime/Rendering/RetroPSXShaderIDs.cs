@@ -87,6 +87,7 @@ namespace RetroPSX.Rendering
         internal static readonly int CRTParams0 = Shader.PropertyToID("_RetroCRTParams0");
         internal static readonly int CRTParams1 = Shader.PropertyToID("_RetroCRTParams1");
         internal static readonly int CRTParams2 = Shader.PropertyToID("_RetroCRTParams2");
+        internal static readonly int CRTGrid = Shader.PropertyToID("_RetroCRTGrid");
         internal static readonly int PixelBloom = Shader.PropertyToID("_RetroPixelBloom");
     }
 }

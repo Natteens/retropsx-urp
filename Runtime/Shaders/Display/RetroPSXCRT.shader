@@ -20,7 +20,44 @@ Shader "Hidden/RetroPSX/CRT"
             float4 _RetroCRTParams0;
             float4 _RetroCRTParams1;
             float4 _RetroCRTParams2;
+            float4 _RetroCRTGrid;
             float _RetroPixelBloom;
+
+            #define RETRO_SCANLINE_SHAPE 2.0
+            #define RETRO_SCANLINE_MEAN_DARKENING (1.0 / 3.0)
+            #define RETRO_SCANLINE_MIN_PIXELS 1.0
+            #define RETRO_SCANLINE_FULL_PIXELS 2.0
+            #define RETRO_MASK_PHASES 3.0
+            #define RETRO_MASK_DIM 0.6
+            #define RETRO_MASK_MEAN_DARKENING ((1.0 - RETRO_MASK_DIM) * 2.0 / 3.0)
+
+            float2 RasterLine(float2 uv)
+            {
+                return uv * _RetroCRTGrid.xy + _RetroCRTGrid.zw;
+            }
+
+            half ScanlineWeight(float row, float strength)
+            {
+                float pixelsPerRow = 1.0 / max(fwidth(row), 1e-5);
+                float visible = saturate((pixelsPerRow - RETRO_SCANLINE_MIN_PIXELS) / (RETRO_SCANLINE_FULL_PIXELS - RETRO_SCANLINE_MIN_PIXELS));
+                float effective = strength * visible;
+                float edge = abs(frac(row) - 0.5) * 2.0;
+                float scan = 1.0 - effective * pow(edge, RETRO_SCANLINE_SHAPE);
+                return scan / (1.0 - effective * RETRO_SCANLINE_MEAN_DARKENING);
+            }
+
+            half3 MaskWeight(float2 pixel, int maskMode, float strength)
+            {
+                float phase = fmod(floor(pixel.x), RETRO_MASK_PHASES);
+                half3 mask = phase < 1.0
+                    ? half3(1.0, RETRO_MASK_DIM, RETRO_MASK_DIM)
+                    : phase < 2.0
+                        ? half3(RETRO_MASK_DIM, 1.0, RETRO_MASK_DIM)
+                        : half3(RETRO_MASK_DIM, RETRO_MASK_DIM, 1.0);
+                if (maskMode == 1 && fmod(floor(pixel.y), 2.0) > 0.5)
+                    mask = mask.bgr;
+                return lerp(half3(1.0, 1.0, 1.0), mask, strength) / (1.0 - strength * RETRO_MASK_MEAN_DARKENING);
+            }
             float _RetroPreserveAlpha;
 
             float Hash12(float2 p)
@@ -98,6 +135,11 @@ Shader "Hidden/RetroPSX/CRT"
                 uv = centered * 0.5 + 0.5;
                 uv = (uv - 0.5) * (1.0 + _RetroCRTParams1.x) + 0.5;
 
+                float2 rasterLine = RasterLine(uv);
+                half scanWeight = ScanlineWeight(rasterLine.y, saturate(_RetroCRTParams0.x));
+                int maskMode = (int)_RetroCRTParams0.z;
+                half3 maskWeight = maskMode > 0 ? MaskWeight(input.positionCS.xy, maskMode, saturate(_RetroCRTParams0.y)) : half3(1.0, 1.0, 1.0);
+
                 if (any(uv < 0.0) || any(uv > 1.0))
                     return half4(0.0, 0.0, 0.0, _RetroPreserveAlpha > 0.5 ? 0.0 : 1.0);
 
@@ -122,25 +164,7 @@ Shader "Hidden/RetroPSX/CRT"
                 half luma = dot(color, half3(0.299, 0.587, 0.114));
                 color = lerp(color, lerp(color, luma.xxx, 0.25), saturate(_RetroCRTParams1.w));
 
-                float scan = lerp(1.0, 0.65, fmod(floor(input.positionCS.y), 2.0));
-                color *= lerp(1.0, scan, _RetroCRTParams0.x);
-
-                int maskMode = (int)_RetroCRTParams0.z;
-
-                if (maskMode > 0)
-                {
-                    float phase = fmod(input.positionCS.x, 3.0);
-                    half3 mask = phase < 1.0
-                        ? half3(1.0, 0.75, 0.75)
-                        : phase < 2.0
-                            ? half3(0.75, 1.0, 0.75)
-                            : half3(0.75, 0.75, 1.0);
-
-                    if (maskMode == 1 && fmod(input.positionCS.y, 2.0) > 1.0)
-                        mask = mask.bgr;
-
-                    color *= lerp(half3(1.0, 1.0, 1.0), mask, _RetroCRTParams0.y);
-                }
+                color *= scanWeight * maskWeight;
 
                 float vignette = saturate(1.0 - radius2 * _RetroCRTParams1.y);
                 color *= vignette;
@@ -148,7 +172,7 @@ Shader "Hidden/RetroPSX/CRT"
                 color += (Hash12(input.positionCS.xy + _Time.y) - 0.5) * _RetroCRTParams2.y;
 
                 if (_RetroCRTParams2.w > 0.5)
-                    color *= lerp(0.78, 1.0, step(0.5, frac((floor(input.positionCS.y) + floor(_Time.y * 60.0)) * 0.5)));
+                    color *= lerp(0.78, 1.0, step(0.5, frac((floor(rasterLine.y) + floor(_Time.y * 60.0)) * 0.5)));
 
                 color += max(color - 0.7, 0.0) * _RetroPixelBloom;
                 color *= _RetroCRTParams2.z;
