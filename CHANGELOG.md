@@ -1,3 +1,10 @@
+# [2.1.0](https://github.com/Natteens/retropsx-urp/compare/v2.0.4...v2.1.0) (2026-12-14)
+
+
+### Features
+
+* **atmosphere:** unify volumetric lights, add 3D fog, local fog volumes, and Burst culling ([65f89c1](https://github.com/Natteens/retropsx-urp/commit/65f89c1712848b210327f524dcebffe33cbc71cd))
+
 ## [2.0.4](https://github.com/Natteens/retropsx-urp/compare/v2.0.3...v2.0.4) (2026-12-10)
 
 
