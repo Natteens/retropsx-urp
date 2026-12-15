@@ -1,3 +1,10 @@
+## [2.3.1](https://github.com/Natteens/retropsx-urp/compare/v2.3.0...v2.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* never present uncleared color while post or atmosphere shaders compile ([868e1de](https://github.com/Natteens/retropsx-urp/commit/868e1de7469f017b23c33bd0f94904ac4bf38d8c))
+
 # [2.3.0](https://github.com/Natteens/retropsx-urp/compare/v2.2.2...v2.3.0) (2026-12-14)
 
 
