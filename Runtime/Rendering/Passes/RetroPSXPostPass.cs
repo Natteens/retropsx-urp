@@ -23,7 +23,9 @@ namespace RetroPSX.Rendering
         }
 
         internal bool HasRequiredMaterials(RetroPSXPipelineProfile value) =>
-            resolveMaterial != null && presentationMaterial != null && (value == null || !value.Display.Enabled || crtMaterial != null);
+            RetroPSXShaderReadiness.Ready(resolveMaterial)
+            && RetroPSXShaderReadiness.Ready(presentationMaterial)
+            && (value == null || !value.Display.Enabled || RetroPSXShaderReadiness.Ready(crtMaterial));
 
         internal void SetProfile(RetroPSXPipelineProfile value, bool preserveOutputAlpha)
         {
@@ -76,7 +78,7 @@ namespace RetroPSX.Rendering
             resources.cameraColor = final;
         }
 
-        private static TextureDesc Flatten(TextureDesc desc, string name)
+        internal static TextureDesc Flatten(TextureDesc desc, string name)
         {
             desc.name = name;
             desc.depthBufferBits = DepthBits.None;
@@ -84,7 +86,8 @@ namespace RetroPSX.Rendering
             desc.bindTextureMS = false;
             desc.useMipMap = false;
             desc.filterMode = FilterMode.Point;
-            desc.clearBuffer = false;
+            desc.clearBuffer = true;
+            desc.clearColor = Color.black;
             return desc;
         }
 

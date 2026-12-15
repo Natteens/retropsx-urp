@@ -128,13 +128,13 @@ namespace RetroPSX.Rendering
                 volume.LightLayers,
                 volume.MaximumLocalLights,
                 visibleLights);
-            bool meshLights = meshLightMaterial != null && collectedLights > 0;
+            bool meshLights = collectedLights > 0 && RetroPSXShaderReadiness.Ready(meshLightMaterial);
             for (int index = 0; index < collectedLights; index++)
                 if (visibleLights[index] != null)
                     gradients.Assign(index, visibleLights[index]);
             gradients.Upload();
 
-            bool scattering = volumetricMaterial != null && compositeMaterial != null;
+            bool scattering = RetroPSXShaderReadiness.Ready(volumetricMaterial) && RetroPSXShaderReadiness.Ready(compositeMaterial);
             bool volumetrics = volume.Enabled && scattering;
             bool fogVolume = profile.Fog.IsVolume && scattering;
             int collectedFogVolumes = scattering
@@ -169,7 +169,8 @@ namespace RetroPSX.Rendering
             volumeDesc.bindTextureMS = false;
             volumeDesc.useMipMap = false;
             volumeDesc.filterMode = FilterMode.Point;
-            volumeDesc.clearBuffer = false;
+            volumeDesc.clearBuffer = true;
+            volumeDesc.clearColor = Color.black;
             TextureHandle volumeTexture = renderGraph.CreateTexture(volumeDesc);
             var volumeTexelSize = new Vector4(1f / volumeDesc.width, 1f / volumeDesc.height, volumeDesc.width, volumeDesc.height);
 
@@ -194,7 +195,8 @@ namespace RetroPSX.Rendering
             compositeDesc.msaaSamples = MSAASamples.None;
             compositeDesc.bindTextureMS = false;
             compositeDesc.useMipMap = false;
-            compositeDesc.clearBuffer = false;
+            compositeDesc.clearBuffer = true;
+            compositeDesc.clearColor = Color.black;
             TextureHandle composite = renderGraph.CreateTexture(compositeDesc);
             compositeMaterial.SetVector(RetroPSXShaderIDs.VolumeTexelSize, volumeTexelSize);
             compositeMaterial.SetVector(RetroPSXShaderIDs.VolumeParams3, new Vector4(
