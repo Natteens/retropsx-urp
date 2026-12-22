@@ -1,3 +1,10 @@
+## [3.0.1](https://github.com/Natteens/retropsx-urp/compare/v3.0.0...v3.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **shaders:** compile RetroPSX/Lit and the volumetric raymarch on URP 17.6 ([8bf852d](https://github.com/Natteens/retropsx-urp/commit/8bf852d1348ce23388388bb340e283038267b196)), closes [#1](https://github.com/Natteens/retropsx-urp/issues/1)
+
 # [3.0.0](https://github.com/Natteens/retropsx-urp/compare/v2.3.1...v3.0.0) (2026-12-22)
 
 
