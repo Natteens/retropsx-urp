@@ -21,6 +21,7 @@ namespace RetroPSX.Rendering
         private RetroPSXGlobalSetupPass setupPass;
         private RetroPSXGlobalSetupPass resetPass;
         private RetroPSXAtmospherePass atmospherePass;
+        private RetroSmokeSimulationPass smokePass;
         private RetroPSXPostPass postPass;
         private RetroPSXNativeUIPass nativeUIPass;
 
@@ -49,6 +50,8 @@ namespace RetroPSX.Rendering
             {
                 renderPassEvent = AtmosphereEvent
             };
+            smokePass = new RetroSmokeSimulationPass(shaders != null ? shaders.Smoke : null);
+            atmospherePass.SetSmoke(smokePass);
             postPass = new RetroPSXPostPass(resolveMaterial, presentationMaterial, crtMaterial)
             {
                 renderPassEvent = PostEvent
@@ -82,6 +85,11 @@ namespace RetroPSX.Rendering
 
             if (policy.WorldEffects && !overlay && atmospherePass != null && atmospherePass.HasRequiredMaterials(profile))
             {
+                if (smokePass != null)
+                {
+                    smokePass.SetProfile(profile);
+                    renderer.EnqueuePass(smokePass);
+                }
                 atmospherePass.SetProfile(profile, policy.FullPipeline, policy.PreserveAlpha);
                 atmospherePass.ConfigureInput(ScriptableRenderPassInput.Depth);
                 renderer.EnqueuePass(atmospherePass);
@@ -124,6 +132,8 @@ namespace RetroPSX.Rendering
         {
             atmospherePass?.Dispose();
             atmospherePass = null;
+            smokePass?.Dispose();
+            smokePass = null;
             CoreUtils.Destroy(resolveMaterial);
             CoreUtils.Destroy(presentationMaterial);
             CoreUtils.Destroy(volumetricMaterial);

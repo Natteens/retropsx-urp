@@ -6,6 +6,7 @@
 // Order: legacy final RGB precision -> artistic posterization -> palette mapping + palette dither.
 
 #include "RetroPSXColor.hlsl"
+#include "RetroPSXNoise.hlsl"
 
 #define RETROPSX_MAX_PALETTE_COLORS 64
 
@@ -28,11 +29,6 @@ static const float RetroPSX_PSXThreshold[16] = {
     0.0625, 0.5625, 0.1875, 0.6875, 0.8125, 0.3125, 0.9375, 0.4375,
     0.1875, 0.6875, 0.0625, 0.5625, 0.9375, 0.4375, 0.8125, 0.3125 };
 static const float RetroPSX_Bayer2Threshold[4] = { 0.125, 0.625, 0.875, 0.375 };
-static const float RetroPSX_Bayer4Threshold[16] = {
-    0.03125, 0.53125, 0.15625, 0.65625,
-    0.78125, 0.28125, 0.90625, 0.40625,
-    0.21875, 0.71875, 0.09375, 0.59375,
-    0.96875, 0.46875, 0.84375, 0.34375 };
 
 // Normalized ordered-dither threshold in (0, 1), tiled in internal-resolution pixels. Unlike the legacy
 // amplitude it does not depend on a bit depth, so it is valid for any level count or palette.
@@ -46,7 +42,7 @@ float RetroPSX_DitherThreshold(int mode, int2 pixel)
     else if (mode == 2)
         threshold = RetroPSX_Bayer2Threshold[(cell.y & 1) * 2 + (cell.x & 1)];
     else if (mode == 3)
-        threshold = RetroPSX_Bayer4Threshold[cell.y * 4 + cell.x];
+        threshold = RetroPSX_Bayer4(cell);
     else if (mode == 4 || mode == 5)
     {
         bool custom = mode == 4;

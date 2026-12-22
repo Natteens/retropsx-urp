@@ -32,7 +32,9 @@ namespace RetroPSX.Rendering
     internal sealed class RetroPSXAtmospherePass : ScriptableRenderPass, IDisposable
     {
         internal const int PatternSlots = 4;
-        internal const int LocalFogVolumeCapacity = 16;
+        internal const float FogFadeStartShare = 0.5f;
+        internal const float FogFadeRangeShare = 0.25f;
+        internal const float MinimumFogFadeRange = 1f;
         private const float PointLight = 0f;
         private const float SpotLight = 1f;
         private const float ShaftLight = 2f;
@@ -55,7 +57,6 @@ namespace RetroPSX.Rendering
         private readonly RetroLightCollector collector = new();
         private readonly RetroBeamGradientAtlas gradients = new();
         private readonly RetroVolumetricLight[] visibleLights = new RetroVolumetricLight[RetroVolumetricProfile.LocalLightCapacity];
-        private readonly RetroLocalFogVolume[] visibleFogVolumes = new RetroLocalFogVolume[LocalFogVolumeCapacity];
         private readonly Mesh[] meshLightMeshes = new Mesh[RetroVolumetricProfile.LocalLightCapacity];
         private readonly Matrix4x4[] meshLightMatrices = new Matrix4x4[RetroVolumetricProfile.LocalLightCapacity];
         private readonly MaterialPropertyBlock[] meshLightProperties = new MaterialPropertyBlock[RetroVolumetricProfile.LocalLightCapacity];
@@ -63,8 +64,7 @@ namespace RetroPSX.Rendering
         private readonly Texture3D emptyField;
         private NativeArray<RetroVolumetricLightData> lightData;
         private GraphicsBuffer lightBuffer;
-        private NativeArray<RetroLocalFogVolumeData> localFogData;
-        private GraphicsBuffer localFogBuffer;
+        private RetroSmokeSimulationPass smoke;
         private RetroPSXPipelineProfile profile;
         private bool fullPipeline;
         private bool preserveAlpha;
@@ -77,24 +77,31 @@ namespace RetroPSX.Rendering
             fog = new RetroFogSimulation(fog3D);
             for (int index = 0; index < meshLightProperties.Length; index++)
                 meshLightProperties[index] = new MaterialPropertyBlock();
-            emptyField = new Texture3D(1, 1, 1, GraphicsFormat.R16G16_SFloat, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave };
-            emptyField.SetPixel(0, 0, 0, new Color(0f, 1f, 0f, 0f));
+            emptyField = new Texture3D(1, 1, 1, GraphicsFormat.R16_SFloat, TextureCreationFlags.None) { hideFlags = HideFlags.HideAndDontSave };
+            emptyField.SetPixel(0, 0, 0, Color.clear);
             emptyField.Apply(false, true);
             lightData = new NativeArray<RetroVolumetricLightData>(RetroVolumetricProfile.LocalLightCapacity, Allocator.Persistent);
             lightBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, RetroVolumetricProfile.LocalLightCapacity, RetroVolumetricLightData.Stride);
-            localFogData = new NativeArray<RetroLocalFogVolumeData>(LocalFogVolumeCapacity, Allocator.Persistent);
-            localFogBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, LocalFogVolumeCapacity, RetroLocalFogVolumeData.Stride);
             requiresIntermediateTexture = true;
         }
 
         internal RetroFogSimulation Fog => fog;
 
+        internal static Vector2 FogFade(RetroFogProfile fogProfile)
+        {
+            float near = fogProfile.NearDistance;
+            float range = Mathf.Max((fogProfile.FarDistance - near) * FogFadeRangeShare, MinimumFogFadeRange);
+            return new Vector2(near * FogFadeStartShare, near + range);
+        }
+
+        internal void SetSmoke(RetroSmokeSimulationPass value) => smoke = value;
+
         internal bool HasRequiredMaterials(RetroPSXPipelineProfile value)
         {
             if (value == null)
                 return false;
-            bool hasLocalFog = RetroAtmosphereRegistry<RetroLocalFogVolume>.Items.Count > 0;
-            bool scattering = (value.Volumetrics.Enabled || value.Fog.IsVolume || hasLocalFog) && volumetricMaterial != null && compositeMaterial != null;
+            bool hasSmoke = RetroAtmosphereRegistry<RetroSmokeVolume>.Items.Count > 0;
+            bool scattering = (value.Volumetrics.Enabled || value.Fog.IsVolume || hasSmoke) && volumetricMaterial != null && compositeMaterial != null;
             bool meshLights = meshLightMaterial != null && RetroAtmosphereRegistry<RetroVolumetricLight>.Items.Count > 0;
             return scattering || meshLights;
         }
@@ -137,22 +144,15 @@ namespace RetroPSX.Rendering
             bool scattering = RetroPSXShaderReadiness.Ready(volumetricMaterial) && RetroPSXShaderReadiness.Ready(compositeMaterial);
             bool volumetrics = volume.Enabled && scattering;
             bool fogVolume = profile.Fog.IsVolume && scattering;
-            int collectedFogVolumes = scattering
-                ? collector.Collect(
-                    camera,
-                    RetroAtmosphereRegistry<RetroLocalFogVolume>.Items,
-                    volume.LightLayers,
-                    LocalFogVolumeCapacity,
-                    visibleFogVolumes)
-                : 0;
-            if (!volumetrics && !fogVolume && collectedFogVolumes == 0)
+            int smokeVolumes = scattering && smoke != null ? smoke.VisibleCount : 0;
+            if (!volumetrics && !fogVolume && smokeVolumes == 0)
             {
                 if (meshLights)
                     AddMeshLights(renderGraph, collectedLights, source);
                 return;
             }
 
-            TextureHandle fogField = AddFogSimulation(renderGraph, cameraData, fogVolume, collectedFogVolumes, out TextureHandle localFogField);
+            TextureHandle fogField = AddFogSimulation(renderGraph, cameraData, fogVolume);
             UniversalLightData lights = frameData.Get<UniversalLightData>();
             int shadowCascades = resources.mainShadowsTexture.IsValid() ? frameData.Get<UniversalShadowData>().mainLightShadowCascadesCount : 0;
             TextureDesc sourceDesc = renderGraph.GetTextureDesc(source);
@@ -182,12 +182,10 @@ namespace RetroPSX.Rendering
                 volumetrics,
                 fogVolume,
                 fogField.IsValid(),
-                localFogField.IsValid(),
-                collectedLights,
-                collectedFogVolumes);
+                collectedLights);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.VolumeTexelSize, volumeTexelSize);
             RetroPSXBlit.Add(renderGraph, "RetroPSX / Volumetric Raymarch", depth, volumeTexture, volumetricMaterial,
-                localFogField, resources.mainShadowsTexture, resources.additionalShadowsTexture, fogField, true, RetroPSXShaderIDs.VolumeTexture);
+                TextureHandle.nullHandle, resources.mainShadowsTexture, resources.additionalShadowsTexture, fogField, true, RetroPSXShaderIDs.VolumeTexture);
 
             TextureDesc compositeDesc = sourceDesc;
             compositeDesc.name = "RetroPSX.AtmosphereColor";
@@ -258,47 +256,24 @@ namespace RetroPSX.Rendering
 
         private static float AtmosphereTime => Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
 
-        private TextureHandle AddFogSimulation(RenderGraph renderGraph, UniversalCameraData cameraData, bool fogVolume, int localCount, out TextureHandle localField)
+        private TextureHandle AddFogSimulation(RenderGraph renderGraph, UniversalCameraData cameraData, bool fogVolume)
         {
-            bool global = fogVolume && fog.IsSupported;
-            bool local = localCount > 0 && fog.IsLocalSupported;
+            if (!fogVolume || !fog.IsSupported)
+                return TextureHandle.nullHandle;
             int frame = Time.frameCount;
-            bool simulate = (global || local) && fog.ShouldSimulate(cameraData.cameraType, frame);
+            bool simulate = fog.ShouldSimulate(cameraData.cameraType, frame);
             if (simulate)
-            {
-                fog.Step(AtmosphereTime, frame, RetroAtmosphereRegistry<RetroFogObstacle>.Items);
-                if (global)
-                    fog.PrepareGlobal(cameraData.camera.transform.position, profile.Fog);
-                if (local)
-                    fog.PrepareLocal();
-            }
-
-            bool anySlot = false;
-            for (int index = 0; index < localCount; index++)
-            {
-                float slot = fog.ResolveSlot(visibleFogVolumes[index], simulate && local, out bool fresh);
-                localFogData[index] = visibleFogVolumes[index].Pack(slot, fresh);
-                anySlot |= slot >= 0f;
-            }
-            if (localCount > 0)
-                localFogBuffer.SetData(localFogData, 0, 0, localCount);
-            if (simulate)
-                fog.CommitObstacles(localFogData, localCount);
-
-            localField = local && anySlot && fog.IsLocalReady ? AddLocalFogSimulation(renderGraph, simulate) : TextureHandle.nullHandle;
-            if (!global || !fog.IsReady)
+                fog.Prepare(cameraData.camera.transform.position, profile.Fog, AtmosphereTime, frame);
+            if (!fog.IsReady)
                 return TextureHandle.nullHandle;
 
             TextureHandle current = renderGraph.ImportTexture(fog.Current);
             if (!simulate)
                 return current;
 
-            TextureHandle previous = renderGraph.ImportTexture(fog.Previous);
-            using var builder = renderGraph.AddComputePass<FogPassData>("RetroPSX / Fog 3D Simulation", out FogPassData data);
+            using var builder = renderGraph.AddComputePass<FogPassData>("RetroPSX / Fog 3D Field", out FogPassData data);
             data.Simulation = fog;
-            data.Previous = previous;
             data.Current = current;
-            builder.UseTexture(previous, AccessFlags.Read);
             builder.UseTexture(current, AccessFlags.Write);
             builder.AllowPassCulling(false);
             builder.SetRenderFunc(static (FogPassData pass, ComputeGraphContext context) =>
@@ -308,42 +283,8 @@ namespace RetroPSX.Rendering
                 int kernel = simulation.Kernel;
                 for (int index = 0; index < RetroFogSimulation.ParameterCount; index++)
                     context.cmd.SetComputeVectorParam(shader, simulation.ParameterIds[index], simulation.Parameters[index]);
-                context.cmd.SetComputeTextureParam(shader, kernel, RetroPSXShaderIDs.FogPrevious, pass.Previous);
                 context.cmd.SetComputeTextureParam(shader, kernel, RetroPSXShaderIDs.FogCurrent, pass.Current);
-                context.cmd.SetComputeBufferParam(shader, kernel, RetroPSXShaderIDs.FogObstacles, simulation.Obstacles);
                 Vector3Int groups = RetroFogSimulation.ThreadGroups;
-                context.cmd.DispatchCompute(shader, kernel, groups.x, groups.y, groups.z);
-            });
-            return current;
-        }
-
-        private TextureHandle AddLocalFogSimulation(RenderGraph renderGraph, bool simulate)
-        {
-            TextureHandle current = renderGraph.ImportTexture(fog.LocalCurrent);
-            if (!simulate)
-                return current;
-
-            TextureHandle previous = renderGraph.ImportTexture(fog.LocalPrevious);
-            using var builder = renderGraph.AddComputePass<LocalFogPassData>("RetroPSX / Local Fog Simulation", out LocalFogPassData data);
-            data.Simulation = fog;
-            data.Volumes = localFogBuffer;
-            data.Previous = previous;
-            data.Current = current;
-            builder.UseTexture(previous, AccessFlags.Read);
-            builder.UseTexture(current, AccessFlags.Write);
-            builder.AllowPassCulling(false);
-            builder.SetRenderFunc(static (LocalFogPassData pass, ComputeGraphContext context) =>
-            {
-                RetroFogSimulation simulation = pass.Simulation;
-                ComputeShader shader = simulation.Shader;
-                int kernel = simulation.LocalKernel;
-                Vector4 parameters = simulation.LocalParameters;
-                context.cmd.SetComputeVectorParam(shader, RetroPSXShaderIDs.LocalFogParams, parameters);
-                context.cmd.SetComputeBufferParam(shader, kernel, RetroPSXShaderIDs.LocalFogVolumes, pass.Volumes);
-                context.cmd.SetComputeBufferParam(shader, kernel, RetroPSXShaderIDs.FogObstacles, simulation.Obstacles);
-                context.cmd.SetComputeTextureParam(shader, kernel, RetroPSXShaderIDs.LocalFogPrevious, pass.Previous);
-                context.cmd.SetComputeTextureParam(shader, kernel, RetroPSXShaderIDs.LocalFogCurrent, pass.Current);
-                Vector3Int groups = RetroFogSimulation.LocalThreadGroups((int)parameters.x);
                 context.cmd.DispatchCompute(shader, kernel, groups.x, groups.y, groups.z);
             });
             return current;
@@ -357,9 +298,7 @@ namespace RetroPSX.Rendering
             bool volumetrics,
             bool fogVolume,
             bool fogField,
-            bool localFogField,
-            int collectedLights,
-            int collectedFogVolumes)
+            int collectedLights)
         {
             RetroVolumetricProfile volume = profile.Volumetrics;
             RetroFogProfile fogProfile = profile.Fog;
@@ -370,10 +309,6 @@ namespace RetroPSX.Rendering
             float rayLength = Mathf.Max(volumetrics ? volume.MaxDistance : 0f, fogVolume ? fogProfile.FarDistance : 0f);
 
             Vector3 cameraPosition = camera.transform.position;
-            volumetricMaterial.SetBuffer(RetroPSXShaderIDs.LocalFogVolumes, localFogBuffer);
-            volumetricMaterial.SetInt(RetroPSXShaderIDs.LocalFogVolumeCount, collectedFogVolumes);
-            volumetricMaterial.SetTexture(RetroPSXShaderIDs.LocalFogField, localFogField ? fog.LocalCurrentTexture : emptyField);
-            volumetricMaterial.SetVector(RetroPSXShaderIDs.LocalFogParams, new Vector4(collectedFogVolumes, 0f, AtmosphereTime, 0f));
             volumetricMaterial.SetTexture(RetroPSXShaderIDs.BeamGradients, gradients.Texture);
 
             for (int slot = 0; slot < PatternSlots; slot++)
@@ -424,6 +359,8 @@ namespace RetroPSX.Rendering
             volumetricMaterial.SetVector(RetroPSXShaderIDs.FogGridSize, fogField ? fog.GridSize : Vector4.zero);
             volumetricMaterial.SetVector(RetroPSXShaderIDs.FogGridAnchor, fog.GridAnchor);
             volumetricMaterial.SetTexture(RetroPSXShaderIDs.FogField, fogField ? fog.CurrentTexture : emptyField);
+            Vector2 fade = FogFade(fogProfile);
+            volumetricMaterial.SetVector(RetroPSXShaderIDs.FogStyle, new Vector4(fogProfile.DensityBands, fade.x, fade.y, AtmosphereTime));
 
             return reconstructionDepth;
         }
@@ -513,10 +450,6 @@ namespace RetroPSX.Rendering
             lightBuffer = null;
             if (lightData.IsCreated)
                 lightData.Dispose();
-            localFogBuffer?.Release();
-            localFogBuffer = null;
-            if (localFogData.IsCreated)
-                localFogData.Dispose();
             CoreUtils.Destroy(emptyField);
         }
 
@@ -532,15 +465,6 @@ namespace RetroPSX.Rendering
         private sealed class FogPassData
         {
             internal RetroFogSimulation Simulation;
-            internal TextureHandle Previous;
-            internal TextureHandle Current;
-        }
-
-        private sealed class LocalFogPassData
-        {
-            internal RetroFogSimulation Simulation;
-            internal GraphicsBuffer Volumes;
-            internal TextureHandle Previous;
             internal TextureHandle Current;
         }
     }

@@ -16,6 +16,8 @@ Shader "Hidden/RetroPSX/VolumetricComposite"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Includes/RetroPSXCore.hlsl"
 
+            #define RETRO_MIN_SPLINE_WEIGHT 1e-4
+
             TEXTURE2D(_RetroVolumeTexture);
             float4 _RetroVolumeTexelSize;
             float4 _RetroVolumeParams3;
@@ -30,9 +32,10 @@ Shader "Hidden/RetroPSX/VolumetricComposite"
                 return ortho ? eyeDepth : rcp(eyeDepth);
             }
 
-            float ScatteringLuminance(half3 color)
+            float3 SplineWeights(float offset)
             {
-                return dot(color, half3(0.2126, 0.7152, 0.0722));
+                float2 side = float2(0.5 - offset, 0.5 + offset);
+                return float3(0.5 * side.x * side.x, 0.75 - offset * offset, 0.5 * side.y * side.y);
             }
 
             float2 VolumeDepthUV(float2 volumePixel)
@@ -103,22 +106,17 @@ Shader "Hidden/RetroPSX/VolumetricComposite"
                         volume = samples[errors[4] <= tolerance ? 4 : nearestIndex];
                     else
                     {
-                        half4 referenceVolume = samples[nearestIndex];
-                        float referenceLuminance = ScatteringLuminance(referenceVolume.rgb);
+                        float2 offset = uv * _RetroVolumeTexelSize.zw - volumePixel - 0.5;
+                        float3 weightsX = SplineWeights(offset.x);
+                        float3 weightsY = SplineWeights(offset.y);
                         float4 sum = 0.0;
                         float weightSum = 0.0;
                         [unroll]
                         for (index = 0; index < 9; index++)
                         {
-                            half4 sampleVolume = samples[index];
-                            float sampleLuminance = ScatteringLuminance(sampleVolume.rgb);
-                            float relativeScatteringDelta = abs(sampleLuminance - referenceLuminance)
-                                / max(max(sampleLuminance, referenceLuminance), 0.02);
-                            float transmittanceDelta = abs(sampleVolume.a - referenceVolume.a);
-                            float weight = errors[index] <= tolerance
-                                ? exp(-errors[index] * _RetroVolumeParams3.y * 8.0 - relativeScatteringDelta * 8.0 - transmittanceDelta * 12.0)
-                                : 0.0;
-                            sum += sampleVolume * weight;
+                            float spline = max(weightsX[index % 3] * weightsY[index / 3], RETRO_MIN_SPLINE_WEIGHT);
+                            float weight = errors[index] <= tolerance ? spline * exp(-errors[index] * _RetroVolumeParams3.y * 8.0) : 0.0;
+                            sum += samples[index] * weight;
                             weightSum += weight;
                         }
                         volume = (half4)(sum / weightSum);

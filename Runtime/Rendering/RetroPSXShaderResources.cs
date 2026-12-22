@@ -16,6 +16,7 @@ namespace RetroPSX.Rendering
         [SerializeField] private Shader crt;
         [SerializeField] private Shader meshLight;
         [SerializeField] private ComputeShader fog3D;
+        [SerializeField] private ComputeShader smoke;
         [SerializeField] private Texture2D defaultBlueNoise;
 
         private static RetroPSXShaderResources instance;
@@ -27,6 +28,7 @@ namespace RetroPSX.Rendering
         internal Shader CRT => crt;
         internal Shader MeshLight => meshLight;
         internal ComputeShader Fog3D => fog3D;
+        internal ComputeShader Smoke => smoke;
         internal Texture2D DefaultBlueNoise => defaultBlueNoise;
 
         internal static RetroPSXShaderResources Instance => instance != null ? instance : instance = Resources.Load<RetroPSXShaderResources>(ResourcePath);

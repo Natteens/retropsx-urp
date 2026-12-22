@@ -21,6 +21,9 @@ namespace RetroPSX.Editor
         private const float SpotIntensity = 2f;
         private const float SpotHeight = 3f;
         private const float SpotPitch = 90f;
+        private static readonly Vector3 PlumeCenter = new(0f, 3f, 0f);
+        private static readonly Vector3 PlumeSize = new(3f, 6f, 3f);
+        private static readonly Vector3 PlumeSourceOffset = new(0f, 0.4f, 0f);
 
         internal static UniversalRenderPipelineAsset ActivePipeline =>
             (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline : GraphicsSettings.defaultRenderPipeline) as UniversalRenderPipelineAsset;
@@ -139,21 +142,55 @@ namespace RetroPSX.Editor
             return Finish(created, true);
         }
 
-        internal static GameObject CreateLocalFogVolume()
+        internal static GameObject CreateGroundMist()
         {
-            GameObject created = Spawn("Retro Local Fog Volume", Vector3.zero, Quaternion.identity);
-            created.AddComponent<RetroLocalFogVolume>();
+            GameObject created = Spawn("Retro Ground Mist", Vector3.zero, Quaternion.identity);
+            created.AddComponent<RetroSmokeVolume>().Mode = RetroSmokeMode.GroundMist;
             return Finish(created, true);
         }
 
-        internal static GameObject CreateFogObstacle()
+        internal static GameObject CreateSmokePlume()
         {
-            GameObject created = Spawn("Retro Fog Obstacle", Vector3.zero, Quaternion.identity);
-            created.AddComponent<RetroFogObstacle>();
+            GameObject created = Spawn("Retro Smoke Plume", Vector3.zero, Quaternion.identity);
+            RetroSmokeVolume volume = created.AddComponent<RetroSmokeVolume>();
+            volume.Mode = RetroSmokeMode.Plume;
+            volume.Center = PlumeCenter;
+            volume.Size = PlumeSize;
+            volume.Fill = 0f;
+            volume.Wind = Vector3.zero;
+            var source = new GameObject("Retro Smoke Emitter");
+            source.transform.SetParent(created.transform, false);
+            source.transform.localPosition = PlumeSourceOffset;
+            source.AddComponent<RetroSmokeEmitter>();
+            Finish(created, true);
+            source.layer = created.layer;
+            return created;
+        }
+
+        internal static GameObject CreateSmokeEmitter()
+        {
+            GameObject created = Spawn("Retro Smoke Emitter", Vector3.zero, Quaternion.identity);
+            created.AddComponent<RetroSmokeEmitter>();
+            return Finish(created, false);
+        }
+
+        internal static GameObject CreateSmokeDisturber()
+        {
+            GameObject created = Spawn("Retro Smoke Disturber", Vector3.zero, Quaternion.identity);
+            created.AddComponent<RetroSmokeDisturber>();
             return Finish(created, false);
         }
 
         internal static int Count<T>() where T : Object => Object.FindObjectsByType<T>(FindObjectsInactive.Exclude).Length;
+
+        internal static int CountSmoke(RetroSmokeMode mode)
+        {
+            int count = 0;
+            foreach (RetroSmokeVolume volume in Object.FindObjectsByType<RetroSmokeVolume>(FindObjectsInactive.Exclude))
+                if (volume.Mode == mode)
+                    count++;
+            return count;
+        }
 
         private static GameObject Spawn(string name, Vector3 offset, Quaternion rotation)
         {

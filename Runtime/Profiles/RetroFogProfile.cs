@@ -15,10 +15,9 @@ namespace RetroPSX
         private const float MaximumHeightFalloff = 2f;
         private const float MaximumLightResponse = 2f;
         private const float MaximumWindSpeed = 10f;
-        private const float MaximumReaction = 4f;
+        private const float MaximumTurbulence = 4f;
         private const float MinimumNoiseScale = 0.01f;
-        private const float MinimumRecovery = 0.05f;
-        private const float MaximumRecovery = 4f;
+        private const int MaximumBands = 8;
 
         [SerializeField] private RetroFogMode mode = RetroFogMode.DistanceColor;
         [SerializeField] private Color color = new(0.42f, 0.43f, 0.46f, 1f);
@@ -26,7 +25,7 @@ namespace RetroPSX
         [SerializeField, Tooltip("Renders the fog as a simulated 3D volume over the whole frame, in HDR before the canonical resolve. Off keeps per-material distance fog.")]
         private bool applyToWholeFrame;
         [Header("Distance")]
-        [SerializeField, Min(0f), Tooltip("Clear radius around the camera. Fog thickens to full density by this distance.")]
+        [SerializeField, Min(0f), Tooltip("Clear radius around the camera. The 3D volume fades in from half this distance over the first quarter of the fog range, so nearby things keep their contrast.")]
         private float nearDistance = 12f;
         [SerializeField, Min(MinimumFarGap), Tooltip("Raymarched depth of the fog volume. Anything farther is fogged by the same medium, analytically.")]
         private float farDistance = 42f;
@@ -48,20 +47,16 @@ namespace RetroPSX
         private Vector3 windDirection = new(1f, 0f, 0.35f);
         [SerializeField, Range(0f, MaximumWindSpeed), Tooltip("Drift speed in meters per second.")]
         private float windSpeed = 0.8f;
-        [SerializeField, Range(0f, MaximumReaction), Tooltip("Swirling motion added to the wind.")]
+        [SerializeField, Range(0f, MaximumTurbulence), Tooltip("How much the wind curls the fog banks.")]
         private float turbulence = 0.6f;
-        [SerializeField, Range(MinimumNoiseScale, 1f), Tooltip("Size of the fog clumps. Lower values make larger clumps.")]
+        [SerializeField, Range(MinimumNoiseScale, 1f), Tooltip("Size of the fog banks. Lower values make larger, slower banks.")]
         private float noiseScale = 0.08f;
-        [SerializeField, Range(0f, 1f), Tooltip("Contrast between thick and thin patches.")]
+        [SerializeField, Range(0f, 1f), Tooltip("Contrast between thick and thin banks, and the height of the rolling swell.")]
         private float noiseStrength = 0.55f;
-        [Header("Interaction")]
-        [SerializeField, Range(0f, MaximumReaction), Tooltip("How strongly moving Fog Obstacles drag, swirl and clear the fog.")]
-        private float motionReaction = 1f;
-        [SerializeField, Range(0f, MaximumReaction), Tooltip("How strongly Fog Obstacles deflect the drifting fog around them.")]
-        private float obstacleReaction = 1f;
-        [SerializeField, Range(MinimumRecovery, MaximumRecovery), Tooltip("How fast disturbed fog settles back.")]
-        private float recovery = 0.5f;
-        [SerializeField, Range(MinimumCellSize, MaximumCellSize), Tooltip("Size of one simulation cell in meters. The simulated volume follows the camera.")]
+        [Header("Style")]
+        [SerializeField, Range(0, MaximumBands), Tooltip("Quantizes the fog density into clean bands. Zero keeps it smooth.")]
+        private int densityBands;
+        [SerializeField, Range(MinimumCellSize, MaximumCellSize), Tooltip("Size of one cell of the cached fog field in meters. The field follows the camera.")]
         private float cellSize = 1f;
 
         public RetroFogMode Mode
@@ -152,20 +147,10 @@ namespace RetroPSX
             get => noiseStrength;
             set { noiseStrength = value; OnValidate(); }
         }
-        public float MotionReaction
+        public int DensityBands
         {
-            get => motionReaction;
-            set { motionReaction = value; OnValidate(); }
-        }
-        public float ObstacleReaction
-        {
-            get => obstacleReaction;
-            set { obstacleReaction = value; OnValidate(); }
-        }
-        public float Recovery
-        {
-            get => recovery;
-            set { recovery = value; OnValidate(); }
+            get => densityBands;
+            set { densityBands = value; OnValidate(); }
         }
         public float CellSize
         {
@@ -184,12 +169,10 @@ namespace RetroPSX
             skyCoverage = Mathf.Clamp01(skyCoverage);
             lightResponse = Mathf.Clamp(lightResponse, 0f, MaximumLightResponse);
             windSpeed = Mathf.Clamp(windSpeed, 0f, MaximumWindSpeed);
-            turbulence = Mathf.Clamp(turbulence, 0f, MaximumReaction);
+            turbulence = Mathf.Clamp(turbulence, 0f, MaximumTurbulence);
             noiseScale = Mathf.Clamp(noiseScale, MinimumNoiseScale, 1f);
             noiseStrength = Mathf.Clamp01(noiseStrength);
-            motionReaction = Mathf.Clamp(motionReaction, 0f, MaximumReaction);
-            obstacleReaction = Mathf.Clamp(obstacleReaction, 0f, MaximumReaction);
-            recovery = Mathf.Clamp(recovery, MinimumRecovery, MaximumRecovery);
+            densityBands = Mathf.Clamp(densityBands, 0, MaximumBands);
             cellSize = Mathf.Clamp(cellSize, MinimumCellSize, MaximumCellSize);
         }
     }

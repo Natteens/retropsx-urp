@@ -14,6 +14,19 @@ static const float RetroPSX_PSXOffsetTable[16] =
      3.0, -1.0, 2.0, -2.0
 };
 
+static const float RetroPSX_Bayer4Threshold[16] =
+{
+    0.03125, 0.53125, 0.15625, 0.65625,
+    0.78125, 0.28125, 0.90625, 0.40625,
+    0.21875, 0.71875, 0.09375, 0.59375,
+    0.96875, 0.46875, 0.84375, 0.34375
+};
+
+float RetroPSX_Bayer4(int2 pixel)
+{
+    return RetroPSX_Bayer4Threshold[(pixel.y & 3) * 4 + (pixel.x & 3)];
+}
+
 float RetroPSX_Hash12(float2 p)
 {
     float3 p3 = frac(float3(p.xyx) * 0.1031);

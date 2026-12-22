@@ -23,7 +23,9 @@ namespace RetroPSX.Tests
         private const float CoverageTolerance = 1e-3f;
         private const float HalfAngle = 0.5f;
         private const float GradientRow = 0.25f;
-        private const float LocalSlot = 3f;
+        private const float SmokeSlot = 3f;
+        private const float FogLaterTime = 20f;
+        private const float FogMinimumContrast = 0.05f;
         private const float AnchorStep = 0.137f;
         private const float HeadBob = 0.08f;
         private const float ResponseScale = 0.5f;
@@ -137,44 +139,48 @@ namespace RetroPSX.Tests
         public void FogSimulationAllocatesNoGarbagePerFrame()
         {
             RetroFogProfile fog = Track(ScriptableObject.CreateInstance<RetroFogProfile>());
-            var obstacles = new List<RetroFogObstacle> { CreateObstacle(Vector3.zero, Vector3.one * 2f) };
             using var simulation = new RetroFogSimulation(null);
             for (int call = 0; call < WarmupCalls; call++)
-                simulation.Prepare(Vector3.zero, fog, call, call, obstacles);
+                simulation.Prepare(Vector3.zero, fog, call, call);
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int call = 0; call < MeasuredCalls; call++)
-                simulation.Prepare(new Vector3(call * 0.1f, 0f, 0f), fog, WarmupCalls + call, WarmupCalls + call, obstacles);
+                simulation.Prepare(new Vector3(call * 0.1f, 0f, 0f), fog, WarmupCalls + call, WarmupCalls + call);
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
         }
 
         [Test]
-        public void FogSimulationOwnsPingPongVolumesAndObstacleBuffer()
+        public void FogSimulationOwnsOneDensityFieldWithoutHistory()
         {
             if (!SystemInfo.supports3DRenderTextures)
                 Assert.Ignore("Requires 3D render textures.");
             RetroFogProfile fog = Track(ScriptableObject.CreateInstance<RetroFogProfile>());
             var simulation = new RetroFogSimulation(null);
-            simulation.Prepare(Vector3.zero, fog, 0f, 0, null);
-            RenderTexture current = simulation.CurrentTexture;
-            RenderTexture previous = simulation.PreviousTexture;
-            Assert.That(current, Is.Not.SameAs(previous));
-            foreach (RenderTexture texture in new[] { current, previous })
-            {
-                Assert.That(texture.dimension, Is.EqualTo(TextureDimension.Tex3D));
-                Assert.That(texture.width, Is.EqualTo(RetroFogSimulation.Width));
-                Assert.That(texture.height, Is.EqualTo(RetroFogSimulation.Height));
-                Assert.That(texture.volumeDepth, Is.EqualTo(RetroFogSimulation.Depth));
-                Assert.That(texture.graphicsFormat, Is.EqualTo(GraphicsFormat.R16G16_SFloat));
-                Assert.That(texture.enableRandomWrite, Is.True);
-            }
-            Assert.That(simulation.Obstacles.stride, Is.EqualTo(RetroFogObstacleData.Stride));
-            Assert.That(simulation.Obstacles.count, Is.EqualTo(RetroFogSimulation.MaximumObstacles));
-            Assert.That(RetroFogObstacleData.Stride, Is.EqualTo(System.Runtime.InteropServices.Marshal.SizeOf<RetroFogObstacleData>()));
-            simulation.Prepare(Vector3.zero, fog, 1f, 1, null);
-            Assert.That(simulation.CurrentTexture, Is.SameAs(previous), "The simulation must ping-pong between its two volumes.");
+            simulation.Prepare(Vector3.zero, fog, 0f, 0);
+            RenderTexture texture = simulation.CurrentTexture;
+            Assert.That(texture.dimension, Is.EqualTo(TextureDimension.Tex3D));
+            Assert.That(texture.width, Is.EqualTo(RetroFogSimulation.Width));
+            Assert.That(texture.height, Is.EqualTo(RetroFogSimulation.Height));
+            Assert.That(texture.volumeDepth, Is.EqualTo(RetroFogSimulation.Depth));
+            Assert.That(texture.graphicsFormat, Is.EqualTo(GraphicsFormat.R16_SFloat));
+            Assert.That(texture.enableRandomWrite, Is.True);
+            simulation.Prepare(Vector3.zero, fog, 1f, 1);
+            Assert.That(simulation.CurrentTexture, Is.SameAs(texture), "The global fog is a stateless field, so nothing can carve lasting holes in it.");
             simulation.Dispose();
             Assert.That(simulation.CurrentTexture, Is.Null);
-            Assert.That(simulation.Obstacles, Is.Null);
+        }
+
+        [Test]
+        public void FogFadeStartsInsideTheNearRadiusAndNeverCollapses()
+        {
+            RetroFogProfile fog = Track(ScriptableObject.CreateInstance<RetroFogProfile>());
+            fog.NearDistance = 4f;
+            fog.FarDistance = 44f;
+            Vector2 fade = RetroPSXAtmospherePass.FogFade(fog);
+            Assert.That(fade.x, Is.EqualTo(2f).Within(1e-4f));
+            Assert.That(fade.y, Is.EqualTo(14f).Within(1e-4f));
+            fog.FarDistance = fog.NearDistance;
+            fade = RetroPSXAtmospherePass.FogFade(fog);
+            Assert.That(fade.y - fade.x, Is.GreaterThanOrEqualTo(RetroPSXAtmospherePass.MinimumFogFadeRange), "A soft ramp avoids a hard edge around the camera.");
         }
 
         [Test]
@@ -188,7 +194,7 @@ namespace RetroPSX.Tests
             for (int call = 0; call < MeasuredCalls; call++)
             {
                 Vector3 anchor = new Vector3(call * AnchorStep, Mathf.Sin(call) * HeadBob, -call * AnchorStep);
-                simulation.Prepare(anchor, fog, call, call, null);
+                simulation.Prepare(anchor, fog, call, call);
                 Vector4 origin = simulation.GridOrigin;
                 Vector3 corner = new Vector3(origin.x, origin.y, origin.z);
                 for (int axis = 0; axis < 3; axis++)
@@ -242,19 +248,18 @@ namespace RetroPSX.Tests
         public void VolumetricLightBufferMatchesTheShaderLayout()
         {
             Assert.That(RetroVolumetricLightData.Stride, Is.EqualTo(System.Runtime.InteropServices.Marshal.SizeOf<RetroVolumetricLightData>()));
-            Assert.That(RetroLocalFogVolumeData.Stride, Is.EqualTo(System.Runtime.InteropServices.Marshal.SizeOf<RetroLocalFogVolumeData>()));
         }
 
         [Test]
-        public void LocalFogVolumeCollectorRejectsExcludedLayersAndAllocatesNoGarbage()
+        public void SmokeVolumeCollectorRejectsExcludedLayersAndAllocatesNoGarbage()
         {
             Camera camera = CreateCamera();
-            var volumes = new List<RetroLocalFogVolume>
+            var volumes = new List<RetroSmokeVolume>
             {
-                CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0),
-                CreateLocalFogVolume(new Vector3(2f, 0f, 8f), CharacterLayer)
+                CreateSmokeVolume(new Vector3(0f, 0f, 8f), 0),
+                CreateSmokeVolume(new Vector3(2f, 0f, 8f), CharacterLayer)
             };
-            var output = new RetroLocalFogVolume[RetroPSXAtmospherePass.LocalFogVolumeCapacity];
+            var output = new RetroSmokeVolume[RetroSmokeSimulation.VisibleCapacity];
             using var collector = new RetroLightCollector();
             int count = collector.Collect(camera, volumes, ~(1 << CharacterLayer), output.Length, output);
             Assert.That(count, Is.EqualTo(1));
@@ -375,77 +380,63 @@ namespace RetroPSX.Tests
         }
 
         [Test]
-        public void LocalFogVolumePacksItsSurfaceFade()
+        public void SmokeVolumePacksItsShapeAndSlot()
         {
-            RetroLocalFogVolume volume = CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0);
-            RetroLocalFogVolumeData data = volume.Pack(LocalSlot, true);
-            Assert.That(data.WindFade.w, Is.EqualTo(volume.SurfaceFade));
+            RetroSmokeVolume volume = CreateSmokeVolume(new Vector3(0f, 0f, 8f), 0);
+            RetroSmokeVolumeData data = volume.Pack(SmokeSlot);
+            Assert.That(data.Shape.w, Is.EqualTo(volume.SurfaceFade));
+            Assert.That(data.Shape.y, Is.EqualTo(volume.GridResolution));
             Assert.That(data.ColorEdge.w, Is.EqualTo(volume.EdgeFalloff));
             Assert.That(data.HalfExtentsDensity.w, Is.EqualTo(volume.Density));
-            Assert.That(data.Motion.w, Is.EqualTo(LocalSlot));
-            Assert.That(data.State.x, Is.EqualTo(1f));
-            Assert.That(volume.Pack(RetroLocalFogVolume.NoSlot, false).State.x, Is.EqualTo(0f));
+            Assert.That(data.PositionSlot.w, Is.EqualTo(SmokeSlot));
+            Assert.That(data.Style.z, Is.EqualTo(volume.Fill));
+            Assert.That(data.Wind.y, Is.EqualTo(0f), "Ground mist never drifts vertically.");
+            Assert.That(volume.Pack(RetroSmokeVolume.NoSlot).PositionSlot.w, Is.EqualTo(RetroSmokeVolume.NoSlot));
         }
 
         [Test]
-        public void LocalFogVolumeKeepsItsSimulationSlotAcrossFrames()
-        {
-            using var simulation = new RetroFogSimulation(LoadFogCompute());
-            if (!simulation.IsLocalSupported)
-                Assert.Ignore("The local fog simulation needs compute shaders and 3D render textures.");
-            RetroLocalFogVolume first = CreateLocalFogVolume(new Vector3(0f, 0f, 8f), 0);
-            RetroLocalFogVolume second = CreateLocalFogVolume(new Vector3(4f, 0f, 8f), 0);
-
-            simulation.Step(0f, 1, null);
-            simulation.PrepareLocal();
-            float firstSlot = simulation.ResolveSlot(first, true, out bool firstFresh);
-            float secondSlot = simulation.ResolveSlot(second, true, out _);
-            Assert.That(firstFresh, Is.True, "A newly claimed slot starts from the target density.");
-            Assert.That(secondSlot, Is.Not.EqualTo(firstSlot));
-
-            simulation.Step(0.016f, 2, null);
-            simulation.PrepareLocal();
-            Assert.That(simulation.ResolveSlot(first, true, out bool stillFresh), Is.EqualTo(firstSlot));
-            Assert.That(stillFresh, Is.False, "A slot simulated last frame keeps advecting its history.");
-            Assert.That(simulation.ResolveSlot(second, false, out _), Is.EqualTo(RetroLocalFogVolume.NoSlot),
-                "A camera that does not simulate only reads slots written this frame.");
-        }
-
-        [Test]
-        public void BlockingObstacleClearsFogInsideAndKeepsItAround()
+        public void GlobalFogFieldHasNoHolesAndRollsWithTheWind()
         {
             if (!SystemInfo.supportsComputeShaders || !SystemInfo.supports3DRenderTextures || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Requires compute shaders and 3D render textures.");
-            RetroPSXShaderResources resources = Resources.Load<RetroPSXShaderResources>(RetroPSXShaderResources.ResourcePath);
             RetroFogProfile fog = Track(ScriptableObject.CreateInstance<RetroFogProfile>());
-            var obstacles = new List<RetroFogObstacle> { CreateObstacle(Vector3.zero, Vector3.one * 4f) };
-            using var simulation = new RetroFogSimulation(resources.Fog3D);
+            using var simulation = new RetroFogSimulation(LoadFogCompute());
             Assert.That(simulation.IsSupported, Is.True);
-            simulation.Prepare(Vector3.zero, fog, 0f, 0, obstacles);
+            simulation.Prepare(Vector3.zero, fog, 0f, 0);
             simulation.DispatchImmediate();
-            simulation.Prepare(Vector3.zero, fog, 1f / 60f, 1, obstacles);
+            float[] first = ReadGroundLayer(simulation);
+            simulation.Prepare(Vector3.zero, fog, FogLaterTime, 1);
             simulation.DispatchImmediate();
+            float[] later = ReadGroundLayer(simulation);
 
-            var request = AsyncGPUReadback.Request(simulation.CurrentTexture, 0, 0, RetroFogSimulation.Width, 0, RetroFogSimulation.Height, 0, RetroFogSimulation.Depth, null);
-            request.WaitForCompletion();
-            Assert.That(request.hasError, Is.False);
-            Vector4 origin = simulation.GridOrigin;
-            float inside = Density(request, origin, Vector3.zero, 0);
-            float outside = Density(request, origin, new Vector3(-20f, 0f, -20f), 0);
-            float lightMask = Density(request, origin, new Vector3(-20f, 0f, -20f), 1);
-            Assert.That(inside, Is.LessThan(1e-3f), "Fog must not enter a blocking obstacle.");
-            Assert.That(outside, Is.GreaterThan(0.05f), "Fog must remain around the obstacle.");
-            Assert.That(lightMask, Is.EqualTo(1f).Within(1e-3f));
+            float minimum = float.MaxValue;
+            float maximum = float.MinValue;
+            float change = 0f;
+            for (int index = 0; index < first.Length; index++)
+            {
+                minimum = Mathf.Min(minimum, first[index]);
+                maximum = Mathf.Max(maximum, first[index]);
+                change = Mathf.Max(change, Mathf.Abs(later[index] - first[index]));
+            }
+            Assert.That(minimum, Is.GreaterThan(0f), "Fog at the base height must never be carved down to nothing.");
+            Assert.That(maximum - minimum, Is.GreaterThan(FogMinimumContrast), "The banks need visible contrast.");
+            Assert.That(change, Is.GreaterThan(FogMinimumContrast), "The wind must move the banks.");
         }
 
-        private static float Density(AsyncGPUReadbackRequest request, Vector4 origin, Vector3 position, int channel)
+        private static float[] ReadGroundLayer(RetroFogSimulation simulation)
         {
-            int x = Mathf.FloorToInt((position.x - origin.x) / origin.w);
-            int y = Mathf.FloorToInt((position.y - origin.y) / origin.w);
-            int z = Mathf.FloorToInt((position.z - origin.z) / origin.w);
-            NativeArray<ushort> halves = request.GetData<ushort>(z);
-            int texel = y * RetroFogSimulation.Width + x;
-            return Mathf.HalfToFloat(halves[texel * 2 + channel]);
+            int y = Mathf.Clamp(Mathf.FloorToInt(-simulation.GridOrigin.y / simulation.GridOrigin.w), 0, RetroFogSimulation.Height - 1);
+            var request = AsyncGPUReadback.Request(simulation.CurrentTexture, 0, 0, RetroFogSimulation.Width, y, 1, 0, RetroFogSimulation.Depth, null);
+            request.WaitForCompletion();
+            Assert.That(request.hasError, Is.False);
+            var values = new float[RetroFogSimulation.Width * RetroFogSimulation.Depth];
+            for (int z = 0; z < RetroFogSimulation.Depth; z++)
+            {
+                NativeArray<ushort> halves = request.GetData<ushort>(z);
+                for (int x = 0; x < RetroFogSimulation.Width; x++)
+                    values[z * RetroFogSimulation.Width + x] = Mathf.HalfToFloat(halves[x]);
+            }
+            return values;
         }
 
         private static RetroCullCandidate Candidate(Vector3 center, float weight, int layer, int source) =>
@@ -475,23 +466,11 @@ namespace RetroPSX.Tests
             return lightObject.AddComponent<RetroVolumetricLight>();
         }
 
-        private RetroLocalFogVolume CreateLocalFogVolume(Vector3 position, int layer)
+        private RetroSmokeVolume CreateSmokeVolume(Vector3 position, int layer)
         {
-            var volumeObject = Track(new GameObject("RetroPSX Local Fog Test") { layer = layer });
+            var volumeObject = Track(new GameObject("RetroPSX Smoke Test") { layer = layer });
             volumeObject.transform.position = position;
-            return volumeObject.AddComponent<RetroLocalFogVolume>();
-        }
-
-        private RetroFogObstacle CreateObstacle(Vector3 position, Vector3 size)
-        {
-            var obstacleObject = Track(new GameObject("RetroPSX Atmosphere Test Obstacle"));
-            obstacleObject.transform.position = position;
-            RetroFogObstacle obstacle = obstacleObject.AddComponent<RetroFogObstacle>();
-            var serialized = new SerializedObject(obstacle);
-            serialized.FindProperty("shape").enumValueIndex = (int)RetroFogObstacleShape.Box;
-            serialized.FindProperty("size").vector3Value = size;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            return obstacle;
+            return volumeObject.AddComponent<RetroSmokeVolume>();
         }
 
         private sealed class JobFixture : IDisposable

@@ -45,6 +45,27 @@ namespace RetroPSX.Tests
                 Assert.That(pixels[y * Width + 7].r, Is.EqualTo(0.1f * transmittance + scattering).Within(0.005f), $"Incorrect thin surface medium at y={y}.");
         }
 
+        [Test]
+        public void SmoothUpsampleNeverShowsTheVolumeGrid()
+        {
+            Color[] pixels = Render(false, (x, y) => 0f, (x, y) => new Color(x / (float)Width, 0f, 0f, 0f), x => 1f);
+            const float slope = 1f / Width;
+            for (int x = Divisor * 2; x < Width - Divisor * 2; x++)
+            {
+                float step = pixels[Height / 2 * Width + x].r - pixels[Height / 2 * Width + x - 1].r;
+                Assert.That(step, Is.EqualTo(slope).Within(slope * 0.05f), $"Blocky upsample at x={x}.");
+            }
+        }
+
+        [Test]
+        public void SmoothUpsampleFiltersAlternatingTexels()
+        {
+            Color[] pixels = Render(false, (x, y) => 0f, (x, y) => new Color((x / Divisor + y / Divisor) % 2, 0f, 0f, 0f), x => 1f);
+            for (int y = Divisor; y < Height - Divisor; y++)
+            for (int x = Divisor; x < Width - Divisor; x++)
+                Assert.That(pixels[y * Width + x].r, Is.EqualTo(0.5f).Within(0.13f), $"Checkerboard survives at ({x}, {y}).");
+        }
+
         static Color[] Render(bool pixelated, Func<int, int, float> inverseDepth, Func<int, int, Color> volumeAt, Func<int, float> alpha)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)

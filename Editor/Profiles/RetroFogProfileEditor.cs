@@ -11,11 +11,11 @@ namespace RetroPSX.Editor
         private const string DisableUnityFogLabel = "Disable Unity Fog In Open Scene";
         private const string VolumeHeader = "3D Volume";
         private const string WindHeader = "Wind and Turbulence";
-        private const string InteractionHeader = "Interaction";
+        private const string StyleHeader = "Style";
 
         private static readonly string[] VolumeProperties = { "density", "baseHeight", "heightFalloff", "skyCoverage", "lightResponse" };
         private static readonly string[] WindProperties = { "windDirection", "windSpeed", "turbulence", "noiseScale", "noiseStrength" };
-        private static readonly string[] InteractionProperties = { "motionReaction", "obstacleReaction", "recovery", "cellSize" };
+        private static readonly string[] StyleProperties = { "densityBands", "cellSize" };
 
         public override void OnInspectorGUI()
         {
@@ -37,7 +37,7 @@ namespace RetroPSX.Editor
                 {
                     DrawSection(VolumeHeader, VolumeProperties);
                     DrawSection(WindHeader, WindProperties);
-                    DrawSection(InteractionHeader, InteractionProperties);
+                    DrawSection(StyleHeader, StyleProperties);
                 }
             }
             serializedObject.ApplyModifiedProperties();

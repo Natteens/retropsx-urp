@@ -1,0 +1,570 @@
+#pragma kernel SmokeObstacles
+#pragma kernel SmokeAdvect
+#pragma kernel SmokeCurl
+#pragma kernel SmokeConfine
+#pragma kernel SmokeDivergence
+#pragma kernel SmokeJacobi
+#pragma kernel SmokeProject
+
+#include "../Includes/RetroPSXNoise.hlsl"
+#include "../Includes/RetroPSXRotation.hlsl"
+
+#define RETRO_SMOKE_THREADS 4
+#define RETRO_SMOKE_MAX_SPEED 24.0
+#define RETRO_SMOKE_WIND_DRAG 0.6
+#define RETRO_SMOKE_RISE_FREEDOM 0.8
+#define RETRO_SMOKE_PUSH_RATE 6.0
+#define RETRO_SMOKE_SWIRL_RATE 3.0
+#define RETRO_SMOKE_CUT_RATE 5.0
+#define RETRO_SMOKE_CUT_SPEED 3.0
+#define RETRO_SMOKE_REACH 1.75
+#define RETRO_SMOKE_EMIT_RATE 8.0
+#define RETRO_SMOKE_AMBIENT_GAIN 2.4
+#define RETRO_SMOKE_SHAPE_BOX 1
+#define RETRO_SMOKE_SHAPE_CAPSULE 2
+
+struct RetroSmokeSlotData
+{
+    float4 positionResolution;
+    float4 halfExtentsMode;
+    float4 rotation;
+    float4 windVorticity;
+    float4 forces;
+    float4 ambient;
+    float4 step;
+};
+
+struct RetroSmokeEmitterData
+{
+    float4 positionRadius;
+    float4 velocityRate;
+    float4 heat;
+};
+
+struct RetroSmokeDisturberData
+{
+    float4 positionShape;
+    float4 halfExtentsSolid;
+    float4 rotation;
+    float4 velocityPush;
+    float4 options;
+};
+
+StructuredBuffer<RetroSmokeSlotData> _RetroSmokeSlots;
+StructuredBuffer<RetroSmokeEmitterData> _RetroSmokeEmitters;
+StructuredBuffer<RetroSmokeDisturberData> _RetroSmokeDisturbers;
+float4 _RetroSmokeSimParams;
+float4 _RetroSmokeCounts;
+
+Texture3D<float4> _RetroSmokeVelocityIn;
+Texture3D<float2> _RetroSmokeDensityIn;
+Texture3D<float> _RetroSmokePressureIn;
+Texture3D<float> _RetroSmokeDivergenceIn;
+Texture3D<float4> _RetroSmokeCurlIn;
+Texture3D<float4> _RetroSmokeSolidIn;
+RWTexture3D<float4> _RetroSmokeVelocityOut;
+RWTexture3D<float2> _RetroSmokeDensityOut;
+RWTexture3D<float> _RetroSmokePressureOut;
+RWTexture3D<float> _RetroSmokeDivergenceOut;
+RWTexture3D<float4> _RetroSmokeCurlOut;
+RWTexture3D<float4> _RetroSmokeSolidOut;
+SamplerState sampler_LinearClamp;
+
+bool Mist()
+{
+    return _RetroSmokeSimParams.z > 0.5;
+}
+
+uint AtlasResolution()
+{
+    return (uint)_RetroSmokeSimParams.x;
+}
+
+bool Locate(uint3 id, out uint slot, out uint3 cell)
+{
+    uint resolution = AtlasResolution();
+    if (Mist())
+    {
+        slot = id.z;
+        cell = uint3(id.x, 0, id.y);
+    }
+    else
+    {
+        slot = id.z / resolution;
+        cell = uint3(id.x, id.y, id.z % resolution);
+    }
+    return slot < (uint)_RetroSmokeSimParams.y;
+}
+
+RetroSmokeSlotData Slot(uint slot)
+{
+    return _RetroSmokeSlots[(uint)_RetroSmokeSimParams.w + slot];
+}
+
+uint3 GridSize(RetroSmokeSlotData data)
+{
+    uint resolution = (uint)data.positionResolution.w;
+    return Mist() ? uint3(resolution, 1, resolution) : uint3(resolution, resolution, resolution);
+}
+
+uint3 Texel(uint slot, int3 cell)
+{
+    uint3 value = (uint3)cell;
+    return Mist() ? uint3(value.x, value.z, slot) : uint3(value.x, value.y, slot * AtlasResolution() + value.z);
+}
+
+float3 HalfExtents(RetroSmokeSlotData data)
+{
+    return max(data.halfExtentsMode.xyz, 1e-4);
+}
+
+float3 CellSize(RetroSmokeSlotData data, uint3 size)
+{
+    return 2.0 * HalfExtents(data) / (float3)size;
+}
+
+float MinimumCell(float3 cellSize)
+{
+    return Mist() ? min(cellSize.x, cellSize.z) : min(cellSize.x, min(cellSize.y, cellSize.z));
+}
+
+float3 LocalPosition(uint3 cell, uint3 size, float3 halfExtents)
+{
+    float3 local = (((float3)cell + 0.5) / (float3)size * 2.0 - 1.0) * halfExtents;
+    if (Mist())
+        local.y = 0.0;
+    return local;
+}
+
+bool Inside(int3 cell, uint3 size)
+{
+    return all(cell >= 0) && all(cell < (int3)size);
+}
+
+float3 AtlasCoordinate(uint slot, float3 cell, uint3 size)
+{
+    float resolution = _RetroSmokeSimParams.x;
+    float slots = _RetroSmokeSimParams.y;
+    cell = clamp(cell, 0.5, (float3)size - 0.5);
+    if (Mist())
+        return float3(cell.x / resolution, cell.z / resolution, (slot + 0.5) / slots);
+    return float3(cell.x / resolution, cell.y / resolution, (slot * resolution + cell.z) / (resolution * slots));
+}
+
+bool LeavesOpenBoundary(float3 cell, uint3 size)
+{
+    if (cell.x < 0.0 || cell.z < 0.0 || cell.x > (float)size.x || cell.z > (float)size.z)
+        return true;
+    return !Mist() && cell.y > (float)size.y;
+}
+
+float AmbientTarget(RetroSmokeSlotData data, float3 local)
+{
+    float fill = data.ambient.x;
+    if (fill <= 0.0)
+        return 0.0;
+    float3 drift = (local - data.windVorticity.xyz * data.step.z) * data.ambient.z;
+    float noise = RetroPSX_Fbm3(drift);
+    return fill * max(0.0, 1.0 + (noise - 0.5) * RETRO_SMOKE_AMBIENT_GAIN * data.ambient.w);
+}
+
+float3 SamplePoint(RetroSmokeSlotData data, float3 local, float3 anchorWS)
+{
+    if (Mist())
+    {
+        float3 anchor = RetroPSX_InverseRotate(data.rotation, anchorWS - data.positionResolution.xyz);
+        float halfHeight = HalfExtents(data).y;
+        local.y = clamp(anchor.y, -halfHeight, halfHeight);
+    }
+    return data.positionResolution.xyz + RetroPSX_Rotate(data.rotation, local);
+}
+
+float DisturberDistance(RetroSmokeDisturberData disturber, float3 positionWS)
+{
+    float3 local = RetroPSX_InverseRotate(disturber.rotation, positionWS - disturber.positionShape.xyz);
+    float3 extents = disturber.halfExtentsSolid.xyz;
+    int shape = (int)round(disturber.positionShape.w);
+    if (shape == RETRO_SMOKE_SHAPE_BOX)
+    {
+        float3 outside = abs(local) - extents;
+        return length(max(outside, 0.0)) + min(max(outside.x, max(outside.y, outside.z)), 0.0);
+    }
+    if (shape == RETRO_SMOKE_SHAPE_CAPSULE)
+    {
+        float segment = max(extents.y - extents.x, 0.0);
+        float3 offset = float3(local.x, local.y - clamp(local.y, -segment, segment), local.z);
+        return length(offset) - extents.x;
+    }
+    return length(local) - extents.x;
+}
+
+float DisturberReach(RetroSmokeDisturberData disturber, float cell)
+{
+    float3 extents = disturber.halfExtentsSolid.xyz;
+    int shape = (int)round(disturber.positionShape.w);
+    float radius = shape == RETRO_SMOKE_SHAPE_BOX ? max(extents.x, extents.z) : extents.x;
+    return max(radius, cell) * RETRO_SMOKE_REACH;
+}
+
+float3 LimitSpeed(float3 velocity)
+{
+    float speed = length(velocity);
+    return speed > RETRO_SMOKE_MAX_SPEED ? velocity * (RETRO_SMOKE_MAX_SPEED / speed) : velocity;
+}
+
+float3 Flatten(float3 velocity)
+{
+    if (Mist())
+        velocity.y = 0.0;
+    return velocity;
+}
+
+bool Holds(RetroSmokeSlotData data)
+{
+    return data.step.x <= 0.0;
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeObstacles(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    float3 halfExtents = HalfExtents(data);
+    float3 local = LocalPosition(cell, size, halfExtents);
+    float cellSize = MinimumCell(CellSize(data, size));
+    float solid = 0.0;
+    float3 velocity = 0.0;
+    int count = (int)_RetroSmokeCounts.y;
+    for (int index = 0; index < count; index++)
+    {
+        RetroSmokeDisturberData disturber = _RetroSmokeDisturbers[index];
+        if (disturber.halfExtentsSolid.w < 0.5)
+            continue;
+        float gap = DisturberDistance(disturber, SamplePoint(data, local, disturber.positionShape.xyz));
+        float amount = saturate(0.5 - gap / cellSize);
+        if (amount > solid)
+        {
+            solid = amount;
+            velocity = Flatten(RetroPSX_InverseRotate(data.rotation, disturber.velocityPush.xyz));
+        }
+    }
+    _RetroSmokeSolidOut[Texel(slot, (int3)cell)] = float4(velocity, solid);
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeAdvect(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    uint3 texel = Texel(slot, (int3)cell);
+    float3 halfExtents = HalfExtents(data);
+    float3 local = LocalPosition(cell, size, halfExtents);
+    float3 wind = Flatten(data.windVorticity.xyz);
+    float target = AmbientTarget(data, local);
+    if (data.step.y > 0.5)
+    {
+        _RetroSmokeVelocityOut[texel] = float4(wind, 0.0);
+        _RetroSmokeDensityOut[texel] = float2(target, 0.0);
+        return;
+    }
+
+    float4 current = _RetroSmokeVelocityIn[texel];
+    float2 currentState = _RetroSmokeDensityIn[texel];
+    if (Holds(data))
+    {
+        _RetroSmokeVelocityOut[texel] = current;
+        _RetroSmokeDensityOut[texel] = currentState;
+        return;
+    }
+
+    float deltaTime = data.step.x;
+    float3 cellSize = CellSize(data, size);
+    float3 source = (float3)cell + 0.5 - current.xyz * deltaTime / cellSize;
+    if (Mist())
+        source.y = 0.5;
+    float3 velocity;
+    float2 state;
+    if (LeavesOpenBoundary(source, size))
+    {
+        velocity = wind;
+        state = float2(target, 0.0);
+    }
+    else
+    {
+        float3 coordinate = AtlasCoordinate(slot, source, size);
+        velocity = _RetroSmokeVelocityIn.SampleLevel(sampler_LinearClamp, coordinate, 0.0).xyz;
+        state = _RetroSmokeDensityIn.SampleLevel(sampler_LinearClamp, coordinate, 0.0);
+    }
+
+    state.y *= exp(-data.forces.w * deltaTime);
+    float excess = max(state.x - target, 0.0);
+    state.x -= excess * (1.0 - exp(-data.forces.z * deltaTime));
+    state.x += min(max(target - state.x, 0.0), data.ambient.y * deltaTime);
+
+    float3 up = RetroPSX_InverseRotate(data.rotation, float3(0.0, 1.0, 0.0));
+    velocity += up * ((data.forces.x * state.y - data.forces.y * state.x) * deltaTime);
+    float3 drag = (wind - velocity) * (1.0 - exp(-RETRO_SMOKE_WIND_DRAG * deltaTime));
+    velocity += drag - up * (dot(drag, up) * RETRO_SMOKE_RISE_FREEDOM);
+
+    float cellMinimum = MinimumCell(cellSize);
+    int emitters = (int)_RetroSmokeCounts.x;
+    for (int emitterIndex = 0; emitterIndex < emitters; emitterIndex++)
+    {
+        RetroSmokeEmitterData emitter = _RetroSmokeEmitters[emitterIndex];
+        float3 emitterPoint = SamplePoint(data, local, emitter.positionRadius.xyz);
+        float radius = max(emitter.positionRadius.w, cellMinimum);
+        float weight = saturate(1.0 - length(emitterPoint - emitter.positionRadius.xyz) / radius);
+        weight *= weight;
+        if (weight <= 0.0)
+            continue;
+        state.x += weight * (emitter.velocityRate.w * deltaTime + emitter.heat.y);
+        state.y += weight * emitter.heat.x * (deltaTime + emitter.heat.y);
+        float3 launch = RetroPSX_InverseRotate(data.rotation, emitter.velocityRate.xyz);
+        velocity = lerp(velocity, launch, saturate(weight * RETRO_SMOKE_EMIT_RATE * deltaTime));
+    }
+
+    int disturbers = (int)_RetroSmokeCounts.y;
+    for (int disturberIndex = 0; disturberIndex < disturbers; disturberIndex++)
+    {
+        RetroSmokeDisturberData disturber = _RetroSmokeDisturbers[disturberIndex];
+        float3 disturberPoint = SamplePoint(data, local, disturber.positionShape.xyz);
+        float gap = DisturberDistance(disturber, disturberPoint);
+        float influence = saturate(1.0 - max(gap, 0.0) / DisturberReach(disturber, cellMinimum));
+        if (influence <= 0.0)
+            continue;
+
+        float push = disturber.velocityPush.w * data.step.w;
+        float3 motion = Flatten(RetroPSX_InverseRotate(data.rotation, disturber.velocityPush.xyz));
+        velocity += (motion - velocity) * saturate(influence * push * RETRO_SMOKE_PUSH_RATE * deltaTime);
+
+        float3 away = Flatten(RetroPSX_InverseRotate(data.rotation, disturberPoint - disturber.positionShape.xyz));
+        float awayLength = length(away);
+        if (awayLength > 1e-4)
+        {
+            float3 tangent = cross(away / awayLength, up);
+            velocity += tangent * (dot(tangent, motion) * influence * disturber.options.x * push * RETRO_SMOKE_SWIRL_RATE * deltaTime);
+        }
+
+        float inside = smoothstep(cellMinimum, -cellMinimum, gap);
+        float speed = saturate(length(motion) / RETRO_SMOKE_CUT_SPEED);
+        state.x *= 1.0 - saturate(inside * speed * disturber.options.y * RETRO_SMOKE_CUT_RATE * deltaTime);
+    }
+
+    float4 solid = _RetroSmokeSolidIn[texel];
+    velocity = lerp(velocity, solid.xyz, solid.w);
+    _RetroSmokeVelocityOut[texel] = float4(LimitSpeed(Flatten(velocity)), 0.0);
+    _RetroSmokeDensityOut[texel] = max(state, 0.0);
+}
+
+float3 VelocityAt(uint slot, int3 cell, uint3 size, float3 fallback)
+{
+    return Inside(cell, size) ? _RetroSmokeVelocityIn[Texel(slot, cell)].xyz : fallback;
+}
+
+float3 Derivative(uint slot, int3 cell, uint3 size, int3 axis, float spacing, float3 center)
+{
+    return (VelocityAt(slot, cell + axis, size, center) - VelocityAt(slot, cell - axis, size, center)) / (2.0 * spacing);
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeCurl(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    float3 spacing = CellSize(data, size);
+    int3 position = (int3)cell;
+    float3 center = _RetroSmokeVelocityIn[Texel(slot, position)].xyz;
+    float3 dx = Derivative(slot, position, size, int3(1, 0, 0), spacing.x, center);
+    float3 dy = Derivative(slot, position, size, int3(0, 1, 0), spacing.y, center);
+    float3 dz = Derivative(slot, position, size, int3(0, 0, 1), spacing.z, center);
+    float3 curl = float3(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x);
+    _RetroSmokeCurlOut[Texel(slot, position)] = float4(curl, length(curl));
+}
+
+float CurlMagnitudeAt(uint slot, int3 cell, uint3 size, float fallback)
+{
+    return Inside(cell, size) ? _RetroSmokeCurlIn[Texel(slot, cell)].w : fallback;
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeConfine(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    int3 position = (int3)cell;
+    uint3 texel = Texel(slot, position);
+    float4 velocity = _RetroSmokeVelocityIn[texel];
+    if (Holds(data))
+    {
+        _RetroSmokeVelocityOut[texel] = velocity;
+        return;
+    }
+
+    float3 spacing = CellSize(data, size);
+    float4 curl = _RetroSmokeCurlIn[texel];
+    float3 gradient = float3(
+        CurlMagnitudeAt(slot, position + int3(1, 0, 0), size, curl.w) - CurlMagnitudeAt(slot, position - int3(1, 0, 0), size, curl.w),
+        CurlMagnitudeAt(slot, position + int3(0, 1, 0), size, curl.w) - CurlMagnitudeAt(slot, position - int3(0, 1, 0), size, curl.w),
+        CurlMagnitudeAt(slot, position + int3(0, 0, 1), size, curl.w) - CurlMagnitudeAt(slot, position - int3(0, 0, 1), size, curl.w)) / (2.0 * spacing);
+    float3 normal = gradient / (length(gradient) + 1e-5);
+    float3 force = cross(normal, curl.xyz) * (data.windVorticity.w * MinimumCell(spacing));
+    _RetroSmokeVelocityOut[texel] = float4(LimitSpeed(Flatten(velocity.xyz + force * data.step.x)), 0.0);
+}
+
+float NeighborVelocity(uint slot, int3 cell, uint3 size, int component, float center)
+{
+    if (!Inside(cell, size))
+        return !Mist() && component == 1 && cell.y < 0 ? 0.0 : center;
+    float4 solid = _RetroSmokeSolidIn[Texel(slot, cell)];
+    if (solid.w > 0.5)
+        return solid[component];
+    return _RetroSmokeVelocityIn[Texel(slot, cell)][component];
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeDivergence(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    int3 position = (int3)cell;
+    uint3 texel = Texel(slot, position);
+    if (data.step.y > 0.5)
+        _RetroSmokePressureOut[texel] = 0.0;
+
+    float3 spacing = CellSize(data, size);
+    float3 center = _RetroSmokeVelocityIn[texel].xyz;
+    float divergence = 0.0;
+    [unroll]
+    for (int component = 0; component < 3; component++)
+    {
+        if (size[component] < 2)
+            continue;
+        int3 axis = int3(component == 0 ? 1 : 0, component == 1 ? 1 : 0, component == 2 ? 1 : 0);
+        float right = NeighborVelocity(slot, position + axis, size, component, center[component]);
+        float left = NeighborVelocity(slot, position - axis, size, component, center[component]);
+        divergence += (right - left) / (2.0 * spacing[component]);
+    }
+    _RetroSmokeDivergenceOut[texel] = Holds(data) ? 0.0 : divergence;
+}
+
+float NeighborPressure(uint slot, int3 cell, uint3 size, float center)
+{
+    if (!Inside(cell, size))
+        return !Mist() && cell.y < 0 ? center : 0.0;
+    if (_RetroSmokeSolidIn[Texel(slot, cell)].w > 0.5)
+        return center;
+    return _RetroSmokePressureIn[Texel(slot, cell)];
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeJacobi(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    int3 position = (int3)cell;
+    uint3 texel = Texel(slot, position);
+    float center = _RetroSmokePressureIn[texel];
+    if (Holds(data))
+    {
+        _RetroSmokePressureOut[texel] = center;
+        return;
+    }
+
+    float3 spacing = CellSize(data, size);
+    float sum = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int component = 0; component < 3; component++)
+    {
+        if (size[component] < 2)
+            continue;
+        int3 axis = int3(component == 0 ? 1 : 0, component == 1 ? 1 : 0, component == 2 ? 1 : 0);
+        float inverse = 1.0 / (spacing[component] * spacing[component]);
+        sum += (NeighborPressure(slot, position + axis, size, center) + NeighborPressure(slot, position - axis, size, center)) * inverse;
+        weight += 2.0 * inverse;
+    }
+    _RetroSmokePressureOut[texel] = weight > 0.0 ? (sum - _RetroSmokeDivergenceIn[texel]) / weight : 0.0;
+}
+
+float PressureSlope(uint slot, int3 position, uint3 size, float center, int3 axis, uint extent, float spacing)
+{
+    if (extent < 2)
+        return 0.0;
+    float right = NeighborPressure(slot, position + axis, size, center);
+    float left = NeighborPressure(slot, position - axis, size, center);
+    return (right - left) / (2.0 * spacing);
+}
+
+[numthreads(RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS, RETRO_SMOKE_THREADS)]
+void SmokeProject(uint3 id : SV_DispatchThreadID)
+{
+    uint slot;
+    uint3 cell;
+    if (!Locate(id, slot, cell))
+        return;
+    RetroSmokeSlotData data = Slot(slot);
+    uint3 size = GridSize(data);
+    if (any(cell >= size))
+        return;
+
+    int3 position = (int3)cell;
+    uint3 texel = Texel(slot, position);
+    float4 velocity = _RetroSmokeVelocityIn[texel];
+    if (Holds(data))
+    {
+        _RetroSmokeVelocityOut[texel] = velocity;
+        return;
+    }
+
+    float3 spacing = CellSize(data, size);
+    float center = _RetroSmokePressureIn[texel];
+    float3 gradient = float3(
+        PressureSlope(slot, position, size, center, int3(1, 0, 0), size.x, spacing.x),
+        PressureSlope(slot, position, size, center, int3(0, 1, 0), size.y, spacing.y),
+        PressureSlope(slot, position, size, center, int3(0, 0, 1), size.z, spacing.z));
+    float4 solid = _RetroSmokeSolidIn[texel];
+    float3 projected = lerp(velocity.xyz - gradient, solid.xyz, solid.w);
+    _RetroSmokeVelocityOut[texel] = float4(LimitSpeed(Flatten(projected)), 0.0);
+}

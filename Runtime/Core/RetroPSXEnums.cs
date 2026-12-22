@@ -14,7 +14,9 @@ namespace RetroPSX
     public enum RetroFogMode { Off, DistanceColor, DistanceModulation, SteppedDistanceColor }
     public enum RetroVolumetricQuality { Low, Medium, High, Custom }
     public enum RetroVolumetricLightMode { Raymarch, MeshCone, Hybrid }
-    public enum RetroFogObstacleShape { Sphere, Box }
+    public enum RetroSmokeMode { GroundMist, Plume }
+    public enum RetroSmokeResolution { Low, High }
+    public enum RetroSmokeShape { Sphere, Box, Capsule }
     public enum RetroVolumetricShadowMode { UseLightShadows, Off }
     public enum RetroVolumetricPatternType { None, Stripes, Checker, Radial, Noise, Texture }
     public enum RetroPatternMapping { World, Local, Projector }

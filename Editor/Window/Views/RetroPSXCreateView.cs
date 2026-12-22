@@ -17,12 +17,18 @@ namespace RetroPSX.Editor
             Item(list, "flashlight", "Volumetric Light",
                 "Spot light with a visible beam. Choose Raymarch, Mesh Cone or Hybrid on the component.",
                 RetroPSXSetup.Count<RetroVolumetricLight>(), () => RetroPSXSetup.CreateVolumetricLight());
-            Item(list, "cloud", "Local Fog Volume",
-                "A box of simulated fog that drifts with the wind and parts around obstacles.",
-                RetroPSXSetup.Count<RetroLocalFogVolume>(), () => RetroPSXSetup.CreateLocalFogVolume());
-            Item(list, "shield", "Fog Obstacle",
-                "Pushes and clears fog as it moves. Put one on the player and on props.",
-                RetroPSXSetup.Count<RetroFogObstacle>(), () => RetroPSXSetup.CreateFogObstacle());
+            Item(list, "cloud", "Ground Mist",
+                "A low layer of simulated mist. Bodies cut through it and it flows back on its own.",
+                RetroPSXSetup.CountSmoke(RetroSmokeMode.GroundMist), () => RetroPSXSetup.CreateGroundMist());
+            Item(list, "cloud-fog", "Smoke Plume",
+                "A 3D smoke volume with an emitter inside. The smoke rises, curls and drifts with its wind.",
+                RetroPSXSetup.CountSmoke(RetroSmokeMode.Plume), () => RetroPSXSetup.CreateSmokePlume());
+            Item(list, "cloud-fog", "Smoke Emitter",
+                "Feeds smoke and heat into the volume it sits in. Call Burst for a puff.",
+                RetroPSXSetup.Count<RetroSmokeEmitter>(), () => RetroPSXSetup.CreateSmokeEmitter());
+            Item(list, "shield", "Smoke Disturber",
+                "A body that pushes, swirls and cuts smoke as it moves. Put one on the player and on props.",
+                RetroPSXSetup.Count<RetroSmokeDisturber>(), () => RetroPSXSetup.CreateSmokeDisturber());
         }
 
         private static void Item(VisualElement parent, string icon, string title, string description, int count, Action create)

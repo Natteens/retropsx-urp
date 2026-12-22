@@ -24,7 +24,7 @@ namespace RetroPSX.Editor
             VisualElement atmosphere = RetroPSXEditorUi.Section(content, "Atmosphere");
             Bind(atmosphere, profile.Fog, ("mode", "Fog"), ("applyToWholeFrame", "Fog 3D Volume"));
             Bind(atmosphere, profile.Volumetrics, ("enabled", "Volumetrics"));
-            AddLocalFogRow(atmosphere);
+            AddSmokeRow(atmosphere);
 
             VisualElement raster = RetroPSXEditorUi.Section(content, "Raster");
             Bind(raster, profile.Raster, ("mode", "Resolution Mode"));
@@ -123,12 +123,12 @@ namespace RetroPSX.Editor
             section.Add(row);
         }
 
-        private static void AddLocalFogRow(VisualElement section)
+        private static void AddSmokeRow(VisualElement section)
         {
-            RetroLocalFogVolume[] volumes = Object.FindObjectsByType<RetroLocalFogVolume>(FindObjectsInactive.Exclude);
+            RetroSmokeVolume[] volumes = Object.FindObjectsByType<RetroSmokeVolume>(FindObjectsInactive.Exclude);
             var row = new VisualElement();
             row.AddToClassList("rpx-inline-row");
-            var label = new Label("Local Fog Volumes");
+            var label = new Label("Smoke Volumes");
             label.AddToClassList("rpx-inline-label");
             row.Add(label);
             row.Add(RetroPSXEditorUi.Hint(volumes.Length == 1 ? "1 in open scenes" : $"{volumes.Length} in open scenes"));
@@ -138,7 +138,7 @@ namespace RetroPSX.Editor
                 for (int index = 0; index < volumes.Length; index++)
                     objects[index] = volumes[index] != null ? volumes[index].gameObject : null;
                 Selection.objects = objects;
-            }, "Select every Local Fog Volume in the open scenes.");
+            }, "Select every Ground Mist and Smoke Plume in the open scenes.");
             select.SetEnabled(volumes.Length > 0);
             row.Add(select);
             section.Add(row);

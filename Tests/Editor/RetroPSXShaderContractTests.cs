@@ -37,19 +37,54 @@ namespace RetroPSX.Tests
             Assert.That(shaders.MeshLight?.name, Is.EqualTo("Hidden/RetroPSX/MeshLight"));
             Assert.That(shaders.Fog3D, Is.Not.Null);
             Assert.That(shaders.Fog3D.HasKernel("Simulate"), Is.True);
-            Assert.That(shaders.Fog3D.HasKernel("SimulateLocal"), Is.True);
+            Assert.That(shaders.Fog3D.HasKernel("SimulateLocal"), Is.False, "Local fog lives in the smoke solver now.");
+            Assert.That(shaders.Smoke, Is.Not.Null);
+            foreach (string kernel in RetroSmokeSimulation.KernelNames)
+                Assert.That(shaders.Smoke.HasKernel(kernel), Is.True, kernel);
         }
 
-        [TestCase("RETRO_LOCAL_FOG_WIDTH", RetroFogSimulation.LocalWidth)]
-        [TestCase("RETRO_LOCAL_FOG_HEIGHT", RetroFogSimulation.LocalHeight)]
-        [TestCase("RETRO_LOCAL_FOG_DEPTH", RetroFogSimulation.LocalDepth)]
-        [TestCase("RETRO_LOCAL_FOG_SLOTS", RetroFogSimulation.LocalSlots)]
-        public void LocalFogAtlasLayoutMatchesTheSimulation(string define, int expected)
+        [Test]
+        public void SmokeSolverThreadGroupMatchesTheSimulation()
+        {
+            string source = Read("Atmosphere", "RetroPSXSmoke.compute");
+            StringAssert.Contains($"#define RETRO_SMOKE_THREADS {RetroSmokeSimulation.ThreadGroupSize}\n", source);
+            Assert.That(RetroSmokeVolume.MistLowResolution % RetroSmokeSimulation.ThreadGroupSize, Is.Zero);
+            Assert.That(RetroSmokeVolume.MistHighResolution % RetroSmokeSimulation.ThreadGroupSize, Is.Zero);
+            Assert.That(RetroSmokeVolume.PlumeLowResolution % RetroSmokeSimulation.ThreadGroupSize, Is.Zero);
+            Assert.That(RetroSmokeVolume.PlumeHighResolution % RetroSmokeSimulation.ThreadGroupSize, Is.Zero);
+            Assert.That(RetroSmokeAtlas.Slots % RetroSmokeSimulation.ThreadGroupSize, Is.Zero);
+        }
+
+        [Test]
+        public void OrderedDitherStaysInTheResolveAndNeverReachesTheAtmosphereBuffer()
+        {
+            string noise = Read("Includes", "RetroPSXNoise.hlsl");
+            string finalColor = Read("Includes", "RetroPSXFinalColor.hlsl");
+            string raymarch = Read("Atmosphere", "RetroPSXVolumetricRaymarch.shader");
+            StringAssert.Contains("float RetroPSX_Bayer4(int2 pixel)", noise);
+            StringAssert.Contains("RetroPSX_Bayer4(cell)", finalColor);
+            StringAssert.DoesNotContain("RetroPSX_Bayer4", raymarch,
+                "The atmosphere buffer is upscaled, so an ordered matrix there becomes a checkerboard on screen.");
+            StringAssert.Contains("RetroPSX_InterleavedGradient(floor(input.positionCS.xy))", raymarch);
+        }
+
+        [Test]
+        public void SmokeShaderGraphNodesAreReflected()
+        {
+            string source = Read("ShaderGraph", "RetroPSXSmokeNodes.hlsl");
+            StringAssert.Contains("#include \"ShaderApiReflectionSupport.hlsl\"", source);
+            string[] keys = { "Density", "Sample", "March", "Transmittance", "Bayer4", "Apply" };
+            foreach (string key in keys)
+                StringAssert.Contains($"<sg:ProviderKey>RetroPSX.Smoke.{key}</sg:ProviderKey>", source);
+            int exports = source.Split("UNITY_EXPORT_REFLECTION\n").Length - 1;
+            Assert.That(exports, Is.EqualTo(keys.Length));
+        }
+
+        private static string Read(string folder, string file)
         {
             PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
             Assert.That(package, Is.Not.Null);
-            string source = File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime", "Shaders", "Includes", "RetroPSXLocalFog.hlsl"));
-            StringAssert.Contains($"#define {define} {expected}\n", source.Replace("\r\n", "\n"));
+            return File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime", "Shaders", folder, file)).Replace("\r\n", "\n");
         }
 
         [Test]
@@ -75,8 +110,8 @@ namespace RetroPSX.Tests
             StringAssert.DoesNotContain("RetroPSX_ApplyFinalImagePrecision", composite);
             StringAssert.DoesNotContain("RetroPSX_ApplyArtisticColor", composite);
             StringAssert.DoesNotContain("bandCount", raymarch);
-            StringAssert.DoesNotContain("bands", raymarch);
-            StringAssert.Contains("RetroPSX_InterleavedGradient(floor(input.positionCS.xy))", raymarch);
+            StringAssert.Contains("RetroPSX_SmokeBand(FogFieldSample(positionWS), fogBands, RETRO_FOG_BAND_ROUNDING)", raymarch,
+                "Density bands only quantize the fog density, never the ray steps or the composite.");
         }
 
         [Test]
@@ -91,7 +126,8 @@ namespace RetroPSX.Tests
             StringAssert.DoesNotContain("TEMPORAL", raymarch);
             StringAssert.DoesNotContain("RetroPSX_PSXRayOffset", raymarch);
             StringAssert.DoesNotContain("RetroPSX_PSXRayOffset", meshLight);
-            StringAssert.Contains("RETRO_LOCAL_FOG_STEPS", raymarch);
+            StringAssert.Contains("MarchSmokeVolumes", raymarch);
+            StringAssert.DoesNotContain("_Time", Read("Atmosphere", "RetroPSXFog3D.compute"));
             StringAssert.Contains("Cull Back", meshLight);
         }
 

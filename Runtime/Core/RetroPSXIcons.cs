@@ -17,8 +17,9 @@ namespace RetroPSX
         internal const string Texture = Root + "image.png";
         internal const string Palette = Root + "swatch-book.png";
         internal const string Pattern = Root + "waves-horizontal.png";
-        internal const string LocalFogVolume = Root + "cloud.png";
-        internal const string FogObstacle = Root + "shield.png";
+        internal const string SmokeVolume = Root + "cloud.png";
+        internal const string SmokeDisturber = Root + "shield.png";
+        internal const string SmokeEmitter = Root + "cloud-fog.png";
         internal const string VolumetricLight = Root + "flashlight.png";
     }
 }
