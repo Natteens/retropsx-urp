@@ -184,7 +184,7 @@ Per-material strengths are ordinary shader properties, so they can be set by a m
 | Tint | white | HDR multiply color. |
 | Posterize Steps | 0 | Color steps per channel (32 is roughly PS1 15-bit). 0 turns it off. |
 
-The jitter is per material and does not need the renderer feature. Color grading applies in Forward; in Deferred only the jitter applies. `RetroPSX/Lit` targets URP 17.6 (Unity 6.6).
+The jitter is per material and does not need the renderer feature. Color grading applies in Forward; in Deferred only the jitter applies. `RetroPSX/Lit` reads the material input and lighting passes of the installed URP, so the same shader works on URP 17.6 (Unity 6000.6) and 17.7 (Unity 6000.7).
 
 `RetroPSX/Unlit` keeps the original material pass include: point-sampled base textures, vertex colors, modulation, geometry precision, affine UVs, dither/quantization, cutout, fog participation, and transparency controls.
 

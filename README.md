@@ -18,8 +18,8 @@ It is intended for games, not cycle-accurate hardware emulation.
 
 ## Requirements
 
-- Unity 6000.0 or newer
-- Universal Render Pipeline 17.0.3 or newer
+- Unity 6000.6 or newer
+- Universal Render Pipeline 17.6.0 or newer
 
 ## Installation
 
@@ -111,7 +111,7 @@ Screen-space UI Toolkit panels remain normal, native-resolution Unity UI. World-
 - **Native** (the default) is drawn after RetroPSX presentation, so text and controls stay sharp and skip final RGB processing, dithering, and CRT. It still depth-tests against opaque world geometry.
 - **Retro** stays in the ordinary world render and is deliberately included in the RetroPSX raster and display treatment.
 
-For Native world-space UI, choose a free project layer in `RetroUIProfile`, exclude it from the Universal Renderer prepass, opaque, and transparent layer masks, and do not put ordinary scene renderers on that layer. The package leaves this unconfigured instead of claiming a user layer. `RetroPSXUI` temporarily applies the chosen layer in Native mode and restores the object's original layer in Retro mode or when disabled. The runtime marker does not depend on a specific UI Toolkit renderer type. The development path was validated with `PanelRenderer` on Unity 6000.5.7f1; earlier Unity 6 editor versions were not runtime-tested in this pass.
+For Native world-space UI, choose a free project layer in `RetroUIProfile`, exclude it from the Universal Renderer prepass, opaque, and transparent layer masks, and do not put ordinary scene renderers on that layer. The package leaves this unconfigured instead of claiming a user layer. `RetroPSXUI` temporarily applies the chosen layer in Native mode and restores the object's original layer in Retro mode or when disabled. The runtime marker does not depend on a specific UI Toolkit renderer type. The development path was validated with `PanelRenderer`.
 
 ## Volumetrics & 3D Fog
 

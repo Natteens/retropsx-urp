@@ -13,6 +13,23 @@ SAMPLER_CMP(sampler_LinearClampCompare);
 float4 _MainLightShadowParams;
 float4 _AdditionalShadowFadeParams;
 
+// URP 17.7 declares these with its global variables; older versions only do it inside Shadows.hlsl.
+#if UNITY_VERSION < 60070000
+#define RETROPSX_MAX_SHADOW_CASCADES 4
+float4x4 _MainLightWorldToShadow[RETROPSX_MAX_SHADOW_CASCADES + 1];
+float4 _CascadeShadowSplitSpheres0;
+float4 _CascadeShadowSplitSpheres1;
+float4 _CascadeShadowSplitSpheres2;
+float4 _CascadeShadowSplitSpheres3;
+float4 _CascadeShadowSplitSphereRadii;
+float4 _MainLightShadowOffset0;
+float4 _MainLightShadowOffset1;
+float4 _MainLightShadowmapSize;
+float4 _AdditionalShadowOffset0;
+float4 _AdditionalShadowOffset1;
+float4 _AdditionalShadowmapSize;
+#endif
+
 #ifndef LIGHT_SHADOWS_NO_CBUFFER
 CBUFFER_START(AdditionalLightShadows)
 #endif

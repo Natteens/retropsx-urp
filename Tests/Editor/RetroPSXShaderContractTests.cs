@@ -1,13 +1,21 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using UnityEditor.PackageManager;
+using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEngine;
+using UnityEngine.TestTools;
 using RetroPSX.Rendering;
+using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace RetroPSX.Tests
 {
     public sealed class RetroPSXShaderContractTests
     {
+        private const string NewUrpCheck = "#if UNITY_VERSION >= 60070000";
+        private static readonly string[] UtilsInUrp176 = { "/Universal2D.hlsl", "/SurfaceType.hlsl" };
+
         [Test]
         public void ShadowCasterUsesUrpDirectionalOnlyNearPlaneClamping()
         {
@@ -78,6 +86,67 @@ namespace RetroPSX.Tests
                 StringAssert.Contains($"<sg:ProviderKey>RetroPSX.Smoke.{key}</sg:ProviderKey>", source);
             int exports = source.Split("UNITY_EXPORT_REFLECTION\n").Length - 1;
             Assert.That(exports, Is.EqualTo(keys.Length));
+        }
+
+        [Test]
+        public void LitReadsTheInputOfTheInstalledUrp()
+        {
+            string input = Read("Includes", "RetroPSXLitInput.hlsl");
+            StringAssert.Contains("#include \"Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl\"", input);
+            StringAssert.DoesNotContain("Shaders/Utils/", input,
+                "A copied LitInput only matches the Lit passes of the URP version it was copied from.");
+        }
+
+        [Test]
+        public void IncludesAddedInUrp177AreBehindAVersionCheck()
+        {
+            PackageInfo package = PackageInfo.FindForAssembly(typeof(RetroPSXShaderContractTests).Assembly);
+            Assert.That(package, Is.Not.Null);
+            string root = Path.Combine(package.resolvedPath, "Runtime", "Shaders");
+            foreach (string path in Directory.GetFiles(root, "*.*", SearchOption.AllDirectories))
+            {
+                string extension = Path.GetExtension(path);
+                if (extension != ".hlsl" && extension != ".shader" && extension != ".compute") continue;
+                Stack<bool> branches = new();
+                foreach (string raw in File.ReadAllLines(path))
+                {
+                    string line = raw.Trim();
+                    if (line.StartsWith("#if")) branches.Push(line == NewUrpCheck);
+                    else if (line.StartsWith("#el")) { branches.Pop(); branches.Push(false); }
+                    else if (line.StartsWith("#endif")) branches.Pop();
+                    else if (line.StartsWith("#include") && line.Contains("render-pipelines.universal/Shaders/Utils/") &&
+                             !Array.Exists(UtilsInUrp176, line.Contains))
+                        Assert.That(branches, Has.Member(true), $"{Path.GetFileName(path)}: {line}");
+                }
+            }
+        }
+
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void LitMaterialBufferIsTheSameInEveryPass()
+        {
+            ShaderData.Subshader subshader = ShaderUtil.GetShaderData(Shader.Find("RetroPSX/Lit")).GetSubshader(0);
+            HashSet<int> sizes = new();
+            HashSet<string> fields = new();
+            for (int index = 0; index < subshader.PassCount; index++)
+            {
+                ShaderData.Pass pass = subshader.GetPass(index);
+                foreach (ShaderType stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
+                {
+                    ShaderData.VariantCompileInfo variant = pass.CompileVariant(stage, Array.Empty<string>(),
+                        ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                    Assert.That(variant.Success, Is.True, $"{pass.Name} {stage}");
+                    foreach (ShaderData.ConstantBufferInfo buffer in variant.ConstantBuffers)
+                    {
+                        if (buffer.Name != "UnityPerMaterial") continue;
+                        sizes.Add(buffer.Size);
+                        foreach (ShaderData.ConstantInfo field in buffer.Fields) fields.Add(field.Name);
+                    }
+                }
+            }
+
+            Assert.That(sizes, Has.Count.EqualTo(1), "The SRP Batcher needs one UnityPerMaterial layout.");
+            Assert.That(fields, Is.SupersetOf(new[]
+                { "_PSXTint", "_PSXResolution", "_PSXJitter", "_PSXExposure", "_PSXSaturation", "_PSXColorSteps", "_BaseColor" }));
         }
 
         private static string Read(string folder, string file)

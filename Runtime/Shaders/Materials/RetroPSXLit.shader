@@ -1,4 +1,5 @@
-// Generated from URP 17.7 Shaders/Lit.shader: same passes and lighting, plus RetroPSX vertex jitter and color grading.
+// Based on URP's Shaders/Lit.shader: same passes and lighting, plus RetroPSX vertex jitter and color grading.
+// UNITY_VERSION 60070000 is Unity 6000.7 (URP 17.7), which renamed includes and keywords used below.
 Shader "RetroPSX/Lit"
 {
     Properties
@@ -153,9 +154,19 @@ Shader "RetroPSX/Lit"
             #pragma multi_compile _ META_QUEST_LIGHTUNROLL
 #endif
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+#if UNITY_VERSION >= 60070000
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
+            #pragma multi_compile _ _EXPOSURE
+            #pragma multi_compile_fragment _ _VOLUMETRIC_FOG
+            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
+            #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG
+#else
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+#endif
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
@@ -167,12 +178,7 @@ Shader "RetroPSX/Lit"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
-            #pragma multi_compile_fragment _ _VOLUMETRIC_FOG
-            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
-            #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG
             #pragma multi_compile _ _LIGHT_LAYERS
-            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ _EXPOSURE
 #if defined(UNITY_PLATFORM_META_QUEST)
             #pragma multi_compile _ META_QUEST_ORTHO_PROJ
             #pragma multi_compile _ META_QUEST_NO_SPOTLIGHTS_LIGHT_LOOP
@@ -315,9 +321,13 @@ Shader "RetroPSX/Lit"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
-            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
+#if UNITY_VERSION >= 60070000
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _EXPOSURE
+#else
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+#endif
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
 
@@ -427,6 +437,9 @@ Shader "RetroPSX/Lit"
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
             #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
             #pragma shader_feature_local_fragment _SCREENSPACEREFLECTIONS_OFF
+#if UNITY_VERSION < 60070000
+            #pragma shader_feature_local_fragment _SCREENSPACEREFLECTIONSCONTRIBUTETRANSPARENT_OFF
+#endif
 
             // -------------------------------------
             // Unity defined keywords
@@ -482,9 +495,12 @@ Shader "RetroPSX/Lit"
             #pragma shader_feature_local_fragment _SPECGLOSSMAP
             #pragma shader_feature EDITOR_VISUALIZATION
 
-            // Required for SampleEmission to sample the emission; GI extraction gates emission
-            // by the material's GI flags instead of the keyword.
+            // URP 17.7 always samples the emission here and gates it by the material's GI flags.
+#if UNITY_VERSION >= 60070000
             #define _EMISSION 1
+#else
+            #pragma shader_feature_local_fragment _EMISSION
+#endif
 
             // -------------------------------------
             // Includes
@@ -542,7 +558,11 @@ Shader "RetroPSX/Lit"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "../Includes/RetroPSXLitInput.hlsl"
+#if UNITY_VERSION >= 60070000
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
+#else
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+#endif
             ENDHLSL
         }
 
@@ -569,7 +589,11 @@ Shader "RetroPSX/Lit"
             #define APPLICATION_SPACE_WARP_MOTION 1
 
             #include "../Includes/RetroPSXLitInput.hlsl"
+#if UNITY_VERSION >= 60070000
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
+#else
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
+#endif
             ENDHLSL
         }
     }
