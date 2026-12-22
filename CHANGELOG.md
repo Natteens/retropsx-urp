@@ -1,3 +1,10 @@
+# [3.1.0](https://github.com/Natteens/retropsx-urp/compare/v3.0.2...v3.1.0) (2026-12-22)
+
+
+### Features
+
+* add a radial burst to smoke disturbers ([56fdb61](https://github.com/Natteens/retropsx-urp/commit/56fdb61c7b08e6b4c4812fcea48bf9d7978dc89c))
+
 ## [3.0.2](https://github.com/Natteens/retropsx-urp/compare/v3.0.1...v3.0.2) (2026-12-22)
 
 
