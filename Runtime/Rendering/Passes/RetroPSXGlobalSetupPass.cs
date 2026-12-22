@@ -10,12 +10,14 @@ namespace RetroPSX.Rendering
         private readonly string label;
         private RetroPSXPipelineProfile profile;
         private bool fullPipeline;
+        private bool internalGrid;
 
         internal RetroPSXGlobalSetupPass(string label) => this.label = label;
-        internal void SetProfile(RetroPSXPipelineProfile value, bool useFullPipeline)
+        internal void SetProfile(RetroPSXPipelineProfile value, bool useFullPipeline, bool useInternalGrid)
         {
             profile = value;
             fullPipeline = useFullPipeline;
+            internalGrid = useInternalGrid;
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -26,7 +28,7 @@ namespace RetroPSX.Rendering
             int sourceWidth = enabled ? Mathf.Max(1, cameraData.cameraTargetDescriptor.width) : 1;
             int sourceHeight = enabled ? Mathf.Max(1, cameraData.cameraTargetDescriptor.height) : 1;
             RetroRasterContext raster = enabled
-                ? RetroCameraUtility.BuildRasterContext(profile.Raster, sourceWidth, sourceHeight, fullPipeline)
+                ? RetroCameraUtility.BuildRasterContext(profile.Raster, sourceWidth, sourceHeight, internalGrid)
                 : new RetroRasterContext(
                     new Vector2Int(sourceWidth, sourceHeight),
                     new Vector2Int(sourceWidth, sourceHeight),

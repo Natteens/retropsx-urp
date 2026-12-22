@@ -61,6 +61,24 @@ namespace RetroPSX.Tests
             Assert.That(policy.PreserveAlpha, Is.EqualTo(expectedPreserveAlpha));
         }
 
+        [TestCase(CameraType.Game, RetroSceneViewMode.Off, false, false, true)]
+        [TestCase(CameraType.Game, RetroSceneViewMode.Off, false, true, true)]
+        [TestCase(CameraType.Game, RetroSceneViewMode.Off, true, true, true)]
+        [TestCase(CameraType.Game, RetroSceneViewMode.Off, true, false, false)]
+        [TestCase(CameraType.SceneView, RetroSceneViewMode.WorldEffects, false, true, false)]
+        [TestCase(CameraType.SceneView, RetroSceneViewMode.FullPipeline, false, true, true)]
+        public void StackedBaseCameraSnapsToTheGridTheStackIsResolvedAt(
+            CameraType type,
+            RetroSceneViewMode sceneView,
+            bool overlay,
+            bool lastInStack,
+            bool expected)
+        {
+            RetroCameraPolicy policy = RetroCameraUtility.ResolvePolicy(
+                type, true, sceneView, overlay, false, false, lastInStack);
+            Assert.That(policy.InternalGrid, Is.EqualTo(expected));
+        }
+
         [Test]
         public void SceneViewWorldEffectsUsesNativeCameraDimensions()
         {

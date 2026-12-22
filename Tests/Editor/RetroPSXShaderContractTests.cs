@@ -122,6 +122,36 @@ namespace RetroPSX.Tests
         }
 
         [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void UnlitCompilesWithEveryMainLightShadowMode(
+            [Values("", "_MAIN_LIGHT_SHADOWS", "_MAIN_LIGHT_SHADOWS_CASCADE", "_MAIN_LIGHT_SHADOWS_SCREEN")] string shadows)
+        {
+            string[] keywords = shadows.Length > 0 ? new[] { shadows } : Array.Empty<string>();
+            ShaderData.Pass pass = ShaderUtil.GetShaderData(Shader.Find("RetroPSX/Unlit")).GetSubshader(0).GetPass(0);
+            Assert.That(pass.Name, Is.EqualTo("RetroPSXForward"));
+            foreach (ShaderType stage in new[] { ShaderType.Vertex, ShaderType.Fragment })
+            {
+                ShaderData.VariantCompileInfo variant = pass.CompileVariant(stage, keywords,
+                    ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                Assert.That(variant.Success, Is.True, $"{stage}: {string.Join(", ", Array.ConvertAll(variant.Messages, m => m.message))}");
+            }
+        }
+
+        [Test]
+        public void MaterialGlobalsAndNormalsCoverTheDepthPrepass()
+        {
+            Assert.That(RetroPSXRendererFeature.SetupEvent, Is.LessThanOrEqualTo(UnityEngine.Rendering.Universal.RenderPassEvent.BeforeRenderingPrePasses));
+            Material material = new(Shader.Find("RetroPSX/Unlit"));
+            try
+            {
+                Assert.That(material.FindPass("DepthNormalsOnly"), Is.GreaterThanOrEqualTo(0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
         public void LitMaterialBufferIsTheSameInEveryPass()
         {
             ShaderData.Subshader subshader = ShaderUtil.GetShaderData(Shader.Find("RetroPSX/Lit")).GetSubshader(0);

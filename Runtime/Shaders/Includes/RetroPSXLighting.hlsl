@@ -4,10 +4,27 @@
 #include "RetroPSXCore.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+Light RetroPSX_GetMainLight(float3 positionWS)
+{
+#if defined(_MAIN_LIGHT_SHADOWS_SCREEN) && defined(SHADER_STAGE_VERTEX)
+    // The screen-space shadow texture only matches visible pixels, so a vertex reads the shadow map.
+    // URP leaves the matrix of an unused cascade empty and does not update the split spheres then.
+    Light light = GetMainLight();
+    half cascade = any(_MainLightWorldToShadow[1][0].xyz != 0.0) ? ComputeCascadeIndex(positionWS) : half(0.0);
+    float4 shadowCoord = float4(mul(_MainLightWorldToShadow[cascade], float4(positionWS, 1.0)).xyz, 0.0);
+    light.shadowAttenuation = SampleShadowmap(
+        TEXTURE2D_ARGS(_MainLightShadowmapTexture, sampler_LinearClampCompare),
+        shadowCoord, GetMainLightShadowSamplingData(), GetMainLightShadowParams(), false);
+    return light;
+#else
+    return GetMainLight(TransformWorldToShadowCoord(positionWS));
+#endif
+}
+
 half3 RetroPSX_VertexLighting(float3 positionWS, half3 normalWS, float materialStrength)
 {
     half3 result = _RetroPSXAmbientColor.rgb;
-    Light mainLight = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    Light mainLight = RetroPSX_GetMainLight(positionWS);
     half ndotl = saturate(dot(normalWS, mainLight.direction));
     result += mainLight.color * ndotl * mainLight.distanceAttenuation * mainLight.shadowAttenuation;
 

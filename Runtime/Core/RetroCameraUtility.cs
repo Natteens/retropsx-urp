@@ -10,15 +10,22 @@ namespace RetroPSX
         }
 
         public RetroCameraPolicy(bool worldEffects, bool fullPipeline, bool preserveAlpha)
+            : this(worldEffects, fullPipeline, preserveAlpha, fullPipeline)
+        {
+        }
+
+        public RetroCameraPolicy(bool worldEffects, bool fullPipeline, bool preserveAlpha, bool internalGrid)
         {
             WorldEffects = worldEffects;
             FullPipeline = fullPipeline;
             PreserveAlpha = preserveAlpha;
+            InternalGrid = internalGrid;
         }
 
         public bool WorldEffects { get; }
         public bool FullPipeline { get; }
         public bool PreserveAlpha { get; }
+        public bool InternalGrid { get; }
     }
 
     public static class RetroCameraUtility
@@ -62,7 +69,7 @@ namespace RetroPSX
             RetroCameraPolicy policy = ResolvePolicy(cameraType, gameCamerasEnabled, sceneViewMode, false, hasTargetTexture, isAlphaOutputEnabled);
             if (isOverlay)
                 return isLastInStack ? policy : default;
-            return isLastInStack ? policy : new RetroCameraPolicy(policy.WorldEffects, false, policy.PreserveAlpha);
+            return isLastInStack ? policy : new RetroCameraPolicy(policy.WorldEffects, false, policy.PreserveAlpha, policy.InternalGrid);
         }
 
         public static bool SupportsNativeWorldSpaceUI(CameraType cameraType, bool isOverlay)

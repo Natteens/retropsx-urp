@@ -6,6 +6,7 @@ namespace RetroPSX.Rendering
 {
     public sealed class RetroPSXRendererFeature : ScriptableRendererFeature
     {
+        internal const RenderPassEvent SetupEvent = RenderPassEvent.BeforeRenderingPrePasses;
         internal const RenderPassEvent AtmosphereEvent = RenderPassEvent.BeforeRenderingPostProcessing;
         internal const RenderPassEvent PostEvent = RenderPassEvent.AfterRenderingPostProcessing;
 
@@ -40,7 +41,7 @@ namespace RetroPSX.Rendering
 
             setupPass = new RetroPSXGlobalSetupPass("RetroPSX / Material Globals")
             {
-                renderPassEvent = RenderPassEvent.BeforeRenderingOpaques
+                renderPassEvent = SetupEvent
             };
             resetPass = new RetroPSXGlobalSetupPass("RetroPSX / Reset Material Globals")
             {
@@ -80,7 +81,7 @@ namespace RetroPSX.Rendering
                     renderingData.cameraData.isAlphaOutputEnabled,
                     renderingData.cameraData.resolveFinalTarget)
                 : default;
-            setupPass.SetProfile(policy.WorldEffects ? profile : null, policy.FullPipeline);
+            setupPass.SetProfile(policy.WorldEffects ? profile : null, policy.FullPipeline, policy.InternalGrid);
             renderer.EnqueuePass(setupPass);
 
             if (policy.WorldEffects && !overlay && atmospherePass != null && atmospherePass.HasRequiredMaterials(profile))
@@ -113,7 +114,7 @@ namespace RetroPSX.Rendering
                 renderer.EnqueuePass(nativeUIPass);
             }
 
-            resetPass.SetProfile(null, false);
+            resetPass.SetProfile(null, false, false);
             renderer.EnqueuePass(resetPass);
         }
 

@@ -49,7 +49,7 @@ The root profile holds these settings as sub-assets of its own file:
 
 ## RenderGraph order
 
-1. **Material globals, before opaques:** build the immutable per-camera `RetroRasterContext`, select the URP main light, and publish the active grid plus geometry, affine, color, lighting, fog, and debug constants.
+1. **Material globals, before the depth prepass:** build the immutable per-camera `RetroRasterContext`, select the URP main light, and publish the active grid plus geometry, affine, color, lighting, fog, and debug constants.
 2. **Normal URP scene rendering:** RetroPSX materials perform viewport snapping, affine/Gouraud interpolation, vertex lighting, modulation, fog, dithering, and quantization.
 3. **Canonical resolve, before URP post-processing:** sample the URP camera color onto the canonical grid and optionally apply whole-frame fog or final-image color treatment.
 4. **Volumetric raymarch, optional:** reconstruct world position from camera depth and integrate scattering in a reduced-resolution transient texture.
@@ -80,7 +80,7 @@ With a requested height of 240, representative results are 427×240 at 1920×108
 
 Stretch is the default presentation and always returns the full source rectangle with zero viewport offset. It does not letterbox, pillarbox, crop horizontal visibility, or stretch a fixed 4:3 buffer. Aspect Fit and Integer Fit remain explicit presentation choices for projects that deliberately want a framed image; only those choices may expose the configured border color.
 
-All grid-dependent shader work reads the current camera's `RetroRasterContext`. No shader assumes 320×240, 4:3, or 16:9. World Effects uses source size as both source and internal size, so material snapping and dithering follow the current Scene View viewport instead of the game raster. Resizing changes transient texture descriptors; it does not mutate shared profile state.
+All grid-dependent shader work reads the current camera's `RetroRasterContext`. No shader assumes 320×240, 4:3, or 16:9. World Effects uses source size as both source and internal size, so material snapping and dithering follow the current Scene View viewport instead of the game raster. A base camera with overlay cameras publishes the internal grid even though the last overlay runs the resolve. Resizing changes transient texture descriptors; it does not mutate shared profile state.
 
 URP renders scene geometry before a renderer feature can safely replace every built-in attachment across all renderer and camera-stack configurations. The feature therefore locks material snapping and dithering to the requested grid, then resolves the scene to the canonical size before atmosphere and presentation. Match URP render scale or a camera target to the profile when every coverage sample must originate at low resolution.
 
