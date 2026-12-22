@@ -569,8 +569,7 @@ namespace RetroPSX.Rendering
                     RetroSmokeDisturber disturber = disturbers[index];
                     if (disturber == null || !disturber.isActiveAndEnabled)
                         continue;
-                    Vector3 extents = disturber.WorldHalfExtents;
-                    if (!Influences(disturber.WorldPosition, Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z)) * InfluenceMargin))
+                    if (!Influences(disturber.WorldPosition, disturber.Reach * InfluenceMargin))
                         continue;
                     disturberData[DisturberCount++] = disturber.Pack();
                 }

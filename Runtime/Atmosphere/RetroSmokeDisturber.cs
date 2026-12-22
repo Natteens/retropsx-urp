@@ -23,7 +23,10 @@ namespace RetroPSX
         private const float MaximumReaction = 4f;
         private const float MaximumSpeed = 20f;
         private const float Half = 0.5f;
+        private const float MaximumBurstRadius = 10f;
+        private const float SpentBurst = 0.05f;
         internal const float VelocitySmoothing = 0.12f;
+        internal const float BurstFade = 0.15f;
 
         [SerializeField] private RetroSmokeShape shape = RetroSmokeShape.Capsule;
         [SerializeField, Tooltip("Local offset of the disturber.")]
@@ -44,6 +47,8 @@ namespace RetroPSX
         private Vector3 lastPosition;
         private Vector3 velocity;
         private bool tracked;
+        private float burstSpeed;
+        private float burstRadius;
 
         public RetroSmokeShape Shape
         {
@@ -81,9 +86,28 @@ namespace RetroPSX
             set => cut = Mathf.Clamp01(value);
         }
 
+        public void Burst(float speed, float radius)
+        {
+            speed = Mathf.Clamp(speed, 0f, MaximumSpeed);
+            if (!isActiveAndEnabled || radius <= 0f || speed <= burstSpeed)
+                return;
+            burstSpeed = speed;
+            burstRadius = Mathf.Min(radius, MaximumBurstRadius);
+        }
+
+        internal float BurstSpeed => burstSpeed;
         internal Vector3 Velocity => velocity;
         internal Vector3 WorldPosition => transform.TransformPoint(center);
         internal Vector3 WorldHalfExtents => HalfExtents(transform.lossyScale);
+        internal float Reach
+        {
+            get
+            {
+                Vector3 extents = WorldHalfExtents;
+                float body = Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z));
+                return burstSpeed > 0f ? Mathf.Max(body, extents.y + burstRadius) : body;
+            }
+        }
 
         internal void Track(float deltaTime)
         {
@@ -95,6 +119,11 @@ namespace RetroPSX
             }
             lastPosition = position;
             tracked = true;
+            if (burstSpeed <= 0f || deltaTime <= 0f)
+                return;
+            burstSpeed *= Mathf.Exp(-deltaTime / BurstFade);
+            if (burstSpeed < SpentBurst)
+                burstSpeed = 0f;
         }
 
         internal RetroSmokeDisturberData Pack()
@@ -109,7 +138,7 @@ namespace RetroPSX
                 HalfExtentsSolid = new Vector4(extents.x, extents.y, extents.z, solid ? 1f : 0f),
                 Rotation = new Vector4(rotation.x, rotation.y, rotation.z, rotation.w),
                 VelocityPush = new Vector4(velocity.x, velocity.y, velocity.z, push),
-                Options = new Vector4(swirl, cut, 0f, 0f)
+                Options = new Vector4(swirl, cut, burstSpeed, burstRadius)
             };
         }
 
@@ -134,6 +163,7 @@ namespace RetroPSX
         {
             tracked = false;
             velocity = Vector3.zero;
+            burstSpeed = 0f;
             RetroAtmosphereRegistry<RetroSmokeDisturber>.Register(this);
         }
 

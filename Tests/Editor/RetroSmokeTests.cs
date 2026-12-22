@@ -24,6 +24,10 @@ namespace RetroPSX.Tests
         private const float GroundOffset = -0.6f;
         private const float MistFill = 0.55f;
         private const float ControlOffset = 40f;
+        private const float BurstSpeed = 4f;
+        private const float BurstRadius = 2f;
+        private const float BurstHeight = 8f;
+        private const int BurstTicks = 30;
 
         private readonly List<Object> created = new();
 
@@ -183,6 +187,61 @@ namespace RetroPSX.Tests
         }
 
         [Test]
+        public void ALandingBurstOpensAHollowAndPilesTheMistAroundIt()
+        {
+            RetroSmokeSimulation simulation = CreateGpuSimulation();
+            using (simulation)
+            {
+                RetroSmokeVolume mist = CreateVolume(Vector3.zero, RetroSmokeMode.GroundMist);
+                RetroSmokeVolume control = CreateVolume(new Vector3(ControlOffset, 0f, 0f), RetroSmokeMode.GroundMist);
+                mist.Fill = MistFill;
+                control.Fill = MistFill;
+                mist.RefillRate = control.RefillRate = 0f;
+                mist.Dissipation = control.Dissipation = 0f;
+                RetroSmokeDisturber body = CreateDisturber(new Vector3(0f, GroundOffset, 0f));
+                RetroSmokeDisturber high = CreateDisturber(new Vector3(ControlOffset, BurstHeight, 0f));
+                var volumes = new List<RetroSmokeVolume> { mist, control };
+                var disturbers = new List<RetroSmokeDisturber> { body, high };
+                Vector3 viewer = new Vector3(ControlOffset * 0.5f, 2f, 0f);
+
+                for (int tick = 1; tick <= BurstTicks; tick++)
+                {
+                    if (tick == 3)
+                    {
+                        body.Burst(BurstSpeed, BurstRadius);
+                        high.Burst(BurstSpeed, BurstRadius);
+                    }
+                    Step(simulation, viewer, tick, volumes, null, disturbers);
+                    simulation.DispatchImmediate();
+                }
+
+                float[] blown = ReadMist(simulation, mist);
+                float[] reference = ReadMist(simulation, control);
+                int middle = blown.Length / 2 + Mathf.RoundToInt(Mathf.Sqrt(blown.Length)) / 2;
+                Assert.That(blown[middle], Is.LessThan(reference[middle] * 0.4f), "The landing opens a hollow.");
+                Assert.That(MaximumRise(blown, reference), Is.GreaterThan(0.05f), "The mist piles up around the hollow.");
+                Assert.That(Mean(blown), Is.EqualTo(Mean(reference)).Within(MistFill * 0.1f), "The mist is moved, not erased.");
+                Assert.That(body.BurstSpeed, Is.Zero, "The burst is spent.");
+                Assert.That(reference[middle], Is.GreaterThan(0.1f), "A burst far above the mist leaves it alone.");
+            }
+        }
+
+        [Test]
+        public void ABurstOnADisabledBodyIsIgnoredAndTheStrongestOneWins()
+        {
+            RetroSmokeDisturber body = CreateDisturber(Vector3.zero);
+            body.Burst(BurstSpeed, BurstRadius);
+            body.Burst(1f, BurstRadius);
+            Assert.That(body.BurstSpeed, Is.EqualTo(BurstSpeed));
+            body.enabled = false;
+            body.enabled = true;
+            Assert.That(body.BurstSpeed, Is.Zero);
+            body.enabled = false;
+            body.Burst(BurstSpeed, BurstRadius);
+            Assert.That(body.BurstSpeed, Is.Zero);
+        }
+
+        [Test]
         public void PlumeRisesFromItsEmitter()
         {
             RetroSmokeSimulation simulation = CreateGpuSimulation();
@@ -279,6 +338,14 @@ namespace RetroPSX.Tests
             foreach (float value in values)
                 minimum = Mathf.Min(minimum, value);
             return minimum;
+        }
+
+        private static float MaximumRise(float[] values, float[] reference)
+        {
+            float rise = float.MinValue;
+            for (int index = 0; index < values.Length; index++)
+                rise = Mathf.Max(rise, values[index] - reference[index]);
+            return rise;
         }
 
         private static float Mean(float[] values)

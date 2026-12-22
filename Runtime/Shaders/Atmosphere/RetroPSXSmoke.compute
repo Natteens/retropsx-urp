@@ -19,6 +19,8 @@
 #define RETRO_SMOKE_CUT_SPEED 3.0
 #define RETRO_SMOKE_REACH 1.75
 #define RETRO_SMOKE_EMIT_RATE 8.0
+#define RETRO_SMOKE_BURST_PEAK 6.75
+#define RETRO_SMOKE_BURST_CELLS 2.0
 #define RETRO_SMOKE_AMBIENT_GAIN 2.4
 #define RETRO_SMOKE_SHAPE_BOX 1
 #define RETRO_SMOKE_SHAPE_CAPSULE 2
@@ -219,6 +221,34 @@ float3 Flatten(float3 velocity)
     return velocity;
 }
 
+float3 Burst(RetroSmokeSlotData data, float3 local, float cell, out float spread)
+{
+    float3 blown = 0.0;
+    spread = 0.0;
+    int count = (int)_RetroSmokeCounts.y;
+    float dimensions = Mist() ? 2.0 : 3.0;
+    for (int index = 0; index < count; index++)
+    {
+        RetroSmokeDisturberData disturber = _RetroSmokeDisturbers[index];
+        float speed = disturber.options.z;
+        if (speed <= 0.0)
+            continue;
+        float radius = max(disturber.options.w, cell * RETRO_SMOKE_BURST_CELLS);
+        float3 base = disturber.positionShape.xyz + RetroPSX_Rotate(disturber.rotation, float3(0.0, -disturber.halfExtentsSolid.y, 0.0));
+        float3 offset = RetroPSX_InverseRotate(data.rotation, SamplePoint(data, local, base) - base);
+        float height = Mist() ? offset.y : 0.0;
+        float3 outward = Flatten(offset);
+        float share = length(outward) / radius;
+        float open = 1.0 - share;
+        if (open <= 0.0 || abs(height) >= radius)
+            continue;
+        float strength = RETRO_SMOKE_BURST_PEAK * speed / radius * (1.0 - abs(height) / radius);
+        blown += outward * (strength * open * open);
+        spread += strength * open * (dimensions * open - 2.0 * share);
+    }
+    return blown;
+}
+
 bool Holds(RetroSmokeSlotData data)
 {
     return data.step.x <= 0.0;
@@ -293,7 +323,9 @@ void SmokeAdvect(uint3 id : SV_DispatchThreadID)
 
     float deltaTime = data.step.x;
     float3 cellSize = CellSize(data, size);
-    float3 source = (float3)cell + 0.5 - current.xyz * deltaTime / cellSize;
+    float spread;
+    float3 blown = Burst(data, local, MinimumCell(cellSize), spread);
+    float3 source = (float3)cell + 0.5 - (current.xyz + blown) * deltaTime / cellSize;
     if (Mist())
         source.y = 0.5;
     float3 velocity;
@@ -310,6 +342,7 @@ void SmokeAdvect(uint3 id : SV_DispatchThreadID)
         state = _RetroSmokeDensityIn.SampleLevel(sampler_LinearClamp, coordinate, 0.0);
     }
 
+    state *= exp(-spread * deltaTime);
     state.y *= exp(-data.forces.w * deltaTime);
     float excess = max(state.x - target, 0.0);
     state.x -= excess * (1.0 - exp(-data.forces.z * deltaTime));
