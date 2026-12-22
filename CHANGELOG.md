@@ -1,3 +1,10 @@
+## [3.0.2](https://github.com/Natteens/retropsx-urp/compare/v3.0.1...v3.0.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* make Unlit compile with Screen Space Shadows and snap vertices in camera stacks ([3b30a10](https://github.com/Natteens/retropsx-urp/commit/3b30a10f2817b6b9ec588441800094631e14a7dd))
+
 ## [3.0.1](https://github.com/Natteens/retropsx-urp/compare/v3.0.0...v3.0.1) (2026-12-22)
 
 
