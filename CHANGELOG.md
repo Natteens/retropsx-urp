@@ -1,3 +1,13 @@
+# [3.0.0](https://github.com/Natteens/retropsx-urp/compare/v2.3.1...v3.0.0) (2026-12-22)
+
+
+* feat!: fluid volumetric smoke, stylized global fog and smooth upsample ([8430f3b](https://github.com/Natteens/retropsx-urp/commit/8430f3b5bbc9f09548e88547fb36fdd922e59052))
+
+
+### BREAKING CHANGES
+
+* RetroLocalFogVolume and RetroFogObstacle are replaced by RetroSmokeVolume and RetroSmokeDisturber. RetroPSXLocalFog.hlsl is removed in favor of RetroPSXSmoke.hlsl. RetroFogProfile no longer has motionReaction, obstacleReaction and recovery.
+
 ## [2.3.1](https://github.com/Natteens/retropsx-urp/compare/v2.3.0...v2.3.1) (2026-12-15)
 
 
