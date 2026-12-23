@@ -28,11 +28,21 @@ half3 RetroPSX_VertexLighting(float3 positionWS, half3 normalWS, float materialS
     half ndotl = saturate(dot(normalWS, mainLight.direction));
     result += mainLight.color * ndotl * mainLight.distanceAttenuation * mainLight.shadowAttenuation;
 
-    uint count = min(GetAdditionalLightsCount(), (uint)_RetroPSXLightingParams.z);
+    uint limit = (uint)_RetroPSXLightingParams.z;
+    #if USE_CLUSTER_LIGHT_LOOP
+        // Forward+: walk every visible light
+        uint count = URP_FP_DIRECTIONAL_LIGHTS_COUNT + URP_FP_PROBES_BEGIN;
+    #else
+        uint count = (uint)GetAdditionalLightsCount();
+    #endif        
+
+    uint used = 0u;
     [loop]
-    for (uint index = 0u; index < count; index++)
+    for (uint index = 0u; index < count && used < limit; index++)
     {
-        Light light = GetAdditionalLight(index, positionWS);
+        Light light = GetAdditionalLight(index, positionWS, half4(1.0, 1.0, 1.0, 1.0));
+        if (light.distanceAttenuation <= 0.0) continue;
+        used++;
         half attenuation = light.distanceAttenuation * light.shadowAttenuation;
         result += light.color * saturate(dot(normalWS, light.direction)) * attenuation;
     }
