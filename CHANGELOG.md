@@ -1,3 +1,10 @@
+# [3.2.0](https://github.com/Natteens/retropsx-urp/compare/v3.1.0...v3.2.0) (2026-12-23)
+
+
+### Features
+
+* support Forward+ and additional light shadows in RetroPSX/Unlit ([#2](https://github.com/Natteens/retropsx-urp/issues/2)) ([a8b6961](https://github.com/Natteens/retropsx-urp/commit/a8b6961146ab5dbfecdfc2fd696b49c708510960))
+
 # [3.1.0](https://github.com/Natteens/retropsx-urp/compare/v3.0.2...v3.1.0) (2026-12-22)
 
 
